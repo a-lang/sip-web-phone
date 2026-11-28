@@ -1,44 +1,49 @@
 # sip-web-phone
 
-Web SIP Phone：瀏覽器 SIP 話機。前端用 vendored JsSIP 直連 iptel WSS；
-後端用 Python stdlib 提供靜態頁與 `/api/config`。
+Web SIP Phone：純靜態瀏覽器 SIP 話機。前端用 vendored JsSIP 3.13.9（MIT，不依賴 CDN）
+直連 SIP over WSS；沒有後端、沒有 build 步驟，靜態檔直接 serve 即可。
 
 ## 現況
 
-自 `dial-by-name` 拆出的獨立專案（2026-11-28）。PoC（G0–G3）全綠，
-正式開發尚未啟動。定位由「語音測試網頁」升級為 **Web SIP Phone**，
-計畫將在本專案重新制定（含括原範圍）；`.plan/` 三份文件是重新制定時的輸入。
+自 `dial-by-name` 拆出的獨立專案（2026-11-28）。PoC（G0–G3）全綠。
+架構為「純靜態前端＋人工 `config.js`」雙模式；無後端、無 build 步驟。
+完整的使用、部署與驗收說明見 [`docs/web-phone.md`](docs/web-phone.md)。
 
 ## 相依邊界
 
 - 程式碼不 import `dialname`，不碰 AGI／dialplan／`core.py`。
 - 執行期目的 URI 指向既有 FreePBX `[dbn-main]` → AGI → STT → `decide()`；
   本專案是 SIP 客戶端，不負責決策邏輯。
-- 開發階段只跑本機 `127.0.0.1`；公網部署是「全部完成並確認後」的獨立後續階段。
 
-## 開發
+## 本機執行
 
 ```bash
-uv sync
-uv run python -m pytest -q
+cd web_voice/static
+python3 -m http.server 8765
 ```
+
+開啟 <http://127.0.0.1:8765/>。這只是 stdlib 靜態檔伺服器，不是應用 server。
 
 ## 設定
 
-在本機建立 `.env`（權限 600、不入版控、不加 `export`），只放下列鍵；
-可參考 `.env.example`（僅鍵名，無secret）：
-
-- `WEB_VOICE_SIP_URI`
-- `WEB_VOICE_SIP_PASSWORD`
-- `WEB_VOICE_WSS_URL`
-- `WEB_VOICE_DESTINATION`
-- `WEB_VOICE_BIND`（預設 `127.0.0.1:8765`）
-- `WEB_VOICE_STUN_URL`（選填）
-
-啟動：
+複製範本後填入 SIP 帳密：
 
 ```bash
-uv run --env-file .env python -m web_voice.server
+cp web_voice/static/config.js.example web_voice/static/config.js
 ```
 
-> 單純 `uv run python -m web_voice.server` 不會自動載入 `.env`（實測）。
+`config.js` 由人工建立、已列入 `.gitignore`，**不入版控**。範本欄位：
+`sipUri`、`password`、`wssUrl`、`destination`、`stunUrl`（選填）。
+
+## 雙模式
+
+| `config.js` | 模式 | 畫面 |
+|---|---|---|
+| 存在 | 兩鍵 | 0 input／2 buttons（開始撥打、掛斷），憑證來自 `config.js` |
+| 不存在 | 完整撥盤 | 撥盤、號碼輸入、SIP URI／密碼／WSS／目的 URI（自備 SIP 帳密） |
+
+## 部署注意
+
+- 公網 web root **不得放 `config.js`**；公網固定為完整撥盤模式（使用者自備帳密）。
+- 內網以 `http://LAN IP` 開啟時非安全上下文，`getUserMedia` 被拒、無法通話；
+  可通話範圍限 `127.0.0.1` 本機（或 HTTPS 來源）。

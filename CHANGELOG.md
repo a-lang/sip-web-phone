@@ -13,3 +13,12 @@
   `.env.example` 與本檔；沿用 AGPL-3.0-or-later。
 - PoC 成果（G0–G3 全綠）隨檔案移入；原 repo 回到不含 web voice 的 241 passed 基線。
 - 正式開發尚未啟動；兩鍵契約（`0 input`／`2 buttons`／不做撥盤）留給新計畫再定。
+
+### Changed
+
+- 架構改為**純靜態前端**：移除 Python runtime server（`web_voice/config.py`、
+  `web_voice/server.py`）、`.env.example`、`pyproject.toml`、`uv.lock`（過期 pytest lock）
+  與 `tests/test_web_voice.py`；已無 Python 程式可測，pytest 一併退場。
+- 設定改由人工建立的 `web_voice/static/config.js`（gitignored）注入，並新增可入版控的
+  `config.js.example` 範本：有 `config.js` → 兩鍵模式，沒有 → 完整撥盤模式。
+- 本機改以 stdlib 靜態檔伺服器 serve（`cd web_voice/static && python3 -m http.server 8765`）。
