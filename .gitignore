@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+out/
+
+# 憑證（本機提供，絕不進版控）
+.env
+
+# 計畫與交接文件（本機工作檔，不入版控）
+.plan/
