@@ -143,40 +143,40 @@ body.mode-b {
   content: "";
 }
 
-.status[data-state="registering"],
-.status[data-state="dialing"] {
+.status[data-phase="registering"],
+.status[data-phase="dialing"] {
   color: var(--accent);
 }
 
-.status[data-state="registering"]::before,
-.status[data-state="dialing"]::before {
+.status[data-phase="registering"]::before,
+.status[data-phase="dialing"]::before {
   background: var(--accent);
   box-shadow: 0 0 0 4px rgba(184, 90, 58, 0.14);
 }
 
-.status[data-state="inCall"] {
+.status[data-phase="inCall"] {
   color: var(--success);
 }
 
-.status[data-state="inCall"]::before {
+.status[data-phase="inCall"]::before {
   background: var(--success);
   box-shadow: 0 0 0 4px rgba(63, 107, 87, 0.14);
 }
 
-.status[data-state="muted"] {
+.status[data-phase="inCall"][data-muted="true"] {
   color: #946f3c;
 }
 
-.status[data-state="muted"]::before {
+.status[data-phase="inCall"][data-muted="true"]::before {
   background: var(--gold);
   box-shadow: 0 0 0 4px rgba(217, 164, 65, 0.16);
 }
 
-.status[data-state="failed"] {
+.status[data-phase="failed"] {
   color: var(--accent);
 }
 
-.status[data-state="failed"]::before {
+.status[data-phase="failed"]::before {
   background: var(--accent);
 }
 
@@ -219,17 +219,15 @@ summary:focus-visible {
   transform: translateY(0);
 }
 
-.stage[data-state="registering"] .primary,
-.stage[data-state="dialing"] .primary,
-.stage[data-state="inCall"] .primary,
-.stage[data-state="muted"] .primary {
+.stage[data-phase="registering"] .primary,
+.stage[data-phase="dialing"] .primary,
+.stage[data-phase="inCall"] .primary {
   background: var(--accent);
 }
 
-.stage[data-state="registering"] .primary:hover,
-.stage[data-state="dialing"] .primary:hover,
-.stage[data-state="inCall"] .primary:hover,
-.stage[data-state="muted"] .primary:hover {
+.stage[data-phase="registering"] .primary:hover,
+.stage[data-phase="dialing"] .primary:hover,
+.stage[data-phase="inCall"] .primary:hover {
   background: var(--accent-hover);
 }
 
@@ -237,6 +235,10 @@ summary:focus-visible {
 .call-stage {
   max-width: 700px;
   margin: 0 auto;
+}
+
+.call-stage > .error {
+  margin-top: 16px;
 }
 
 .call-card {
@@ -321,10 +323,9 @@ summary:focus-visible {
   height: 40px;
 }
 
-.stage[data-state="registering"] .visualizer span,
-.stage[data-state="dialing"] .visualizer span,
-.stage[data-state="inCall"] .visualizer span,
-.stage[data-state="muted"] .visualizer span {
+.stage[data-phase="registering"] .visualizer span,
+.stage[data-phase="dialing"] .visualizer span,
+.stage[data-phase="inCall"] .visualizer span {
   opacity: 0.72;
   animation: voice-wave 820ms ease-in-out infinite alternate;
 }
@@ -349,17 +350,68 @@ summary:focus-visible {
   animation-delay: -800ms;
 }
 
-.stage[data-state="muted"] .visualizer span {
+.stage[data-phase="inCall"][data-muted="true"] .visualizer span {
   animation-play-state: paused;
   opacity: 0.32;
 }
 
-.call-card .actions {
+/* 單一 call chrome／dock：桌面 static；手機僅以 CSS 改 fixed。 */
+.call-dock {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 12px;
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid rgba(232, 220, 198, 0.78);
+  border-radius: 20px;
+  background: rgba(255, 253, 248, 0.9);
+  box-shadow: 0 16px 40px -26px rgba(33, 31, 26, 0.5);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.call-dock .dock-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-width: 0;
+}
+
+.call-dock .timer {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.call-dock .actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.call-dock .primary {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 54px;
+  padding: 0 22px;
+  border-radius: 14px;
+}
+
+.call-dock .mute {
+  flex: 0 0 auto;
+  min-height: 54px;
+  padding: 0 18px;
+  border-radius: 14px;
 }
 
 .mute {
@@ -541,8 +593,15 @@ input:disabled {
   transform: translateY(0);
 }
 
+.pad-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.key-backspace,
 .key-clear {
-  grid-column: 1 / -1;
   min-height: 44px;
   border-style: dashed;
   background: transparent;
@@ -554,35 +613,6 @@ input:disabled {
   background: #faf7f0;
   color: var(--faint);
   cursor: not-allowed;
-}
-
-.dialer-actions {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid rgba(232, 220, 198, 0.78);
-  border-radius: 20px;
-  background: rgba(255, 253, 248, 0.9);
-  box-shadow: 0 16px 40px -26px rgba(33, 31, 26, 0.5);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-
-.dialer-actions .primary {
-  flex: 1;
-  width: auto;
-  min-width: 0;
-  min-height: 54px;
-  border-radius: 14px;
-}
-
-.dialer-actions .mute {
-  flex: 0 0 auto;
-  min-height: 54px;
-  padding: 0 18px;
-  border-radius: 14px;
-  font-size: 0.9rem;
 }
 
 .error {
@@ -657,8 +687,9 @@ input:disabled {
 }
 
 @media (max-width: 900px) {
+  body.mode-a,
   body.mode-b {
-    padding-bottom: 132px;
+    padding-bottom: 156px;
   }
 
   .workspace {
@@ -669,12 +700,13 @@ input:disabled {
     grid-template-columns: 1fr;
   }
 
-  .dialer-actions {
+  .call-dock {
     position: fixed;
     right: 16px;
     bottom: max(12px, env(safe-area-inset-bottom));
     left: 16px;
     z-index: 20;
+    margin-top: 0;
     padding: 10px;
     border-radius: 18px;
     background: rgba(255, 253, 248, 0.94);
@@ -689,6 +721,15 @@ input:disabled {
 
   .call-card {
     border-radius: 26px;
+  }
+
+  .call-dock {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .call-dock .dock-meta {
+    justify-content: space-between;
   }
 
   .card-header,
@@ -733,13 +774,13 @@ input:disabled {
 }
 
 @media (max-width: 370px) {
-  .call-card .actions {
+  .call-dock .actions {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .call-card .primary,
-  .call-card .mute {
+  .call-dock .primary,
+  .call-dock .mute {
     width: 100%;
   }
 }

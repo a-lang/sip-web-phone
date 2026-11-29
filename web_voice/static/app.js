@@ -4,6 +4,9 @@
  * DOM 全部在此產生，index.html 只留 shell。
  * 憑證只活在 closure：不寫進 DOM、console、localStorage、URL 或日誌。JsSIP 內建 debug
  * 會列印設定，因此在建立任何 JsSIP 物件前先整組關閉。
+ *
+ * 通話 UI 只有一個來源：createCallView 的 phase／muted／elapsedSeconds。SIP 事件只透過
+ * view.setPhase／setMuted 改變畫面，signaling 與 teardown 語義維持原樣。
  */
 (() => {
   "use strict";
@@ -12,12 +15,19 @@
   const TEXT = {
     title: "語音撥號",
     eyebrow: "WEB PHONE",
-    callReady: "準備通話",
     callSubtitle: "一通電話，即刻開始。",
     dialerTitle: "開始一通電話",
     dialerSubtitle: "輸入目的 URI，或使用下方撥盤。",
     settingsTitle: "連線設定",
     privacy: "憑證僅存在於此頁面，重新整理即清除。",
+    heading: {
+      idle: "準備通話",
+      registering: "正在註冊",
+      dialing: "正在撥打",
+      inCall: "通話中",
+      ended: "通話已結束",
+      failed: "通話失敗",
+    },
     status: {
       idle: "待命",
       registering: "註冊中",
@@ -32,8 +42,14 @@
       hangup: "掛斷",
       mute: "靜音",
       unmute: "取消靜音",
+      backspace: "退格",
       clear: "清除",
     },
+    timer: {
+      idle: "--:--",
+      label: "通話計時",
+    },
+    dockLabel: "通話控制",
     fields: {
       sipUri: "SIP URI",
       password: "密碼",
@@ -50,13 +66,57 @@
     },
     pad: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"],
     error: {
-      required: "請補齊必填欄位：SIP URI、密碼、WSS URL、目的 URI。",
-      callFailed: "撥號失敗，請確認 SIP 設定與網路連線。",
+      required:
+        "缺少必填欄位：SIP URI、密碼、WSS URL 與目的 URI 皆為必填。請補齊後再試一次。",
+      invalidSipUri:
+        "SIP URI 格式無效：需以 sip: 或 sips: 開頭，並包含非空的帳號與主機，且不得有空白。請修正 SIP URI 後再試一次。",
+      invalidWssUrl:
+        "WSS URL 格式無效：需為 wss:// 開頭的完整網址。請修正 WSS URL 後再試一次。",
+      invalidDestination:
+        "目的 URI 無效：需為完整 SIP URI（例如 sip:user@example.org），不支援裸號碼、省略域名或空白。請修正後再試一次。",
+      authFailed:
+        "註冊認證失敗：伺服器拒絕了帳號或密碼。請確認 SIP URI 與密碼後再試一次。",
+      registerNetworkFailed:
+        "無法完成註冊：連線 SIP 伺服器失敗。請確認網路與 WSS URL 後再試一次。",
+      destinationFailed:
+        "撥號失敗：目的地拒絕或無法接通。請確認目的 URI 後再試一次。",
+      mediaPermissionDenied:
+        "麥克風權限被拒：瀏覽器未允許使用麥克風。請允許麥克風權限後再試一次。",
+      mediaFailed:
+        "媒體連線失敗：麥克風或網路連線中斷。請確認裝置與網路後再試一次。",
+      libraryMissing:
+        "找不到 JsSIP：通話函式庫未載入。請重新載入頁面；若持續發生，請聯絡管理員。",
+      insecureContext:
+        "非安全連線：此頁面無法使用麥克風。請改用 HTTPS 或 localhost 開啟後再試一次。",
     },
   };
 
   const MEDIA = { audio: true, video: false };
   const REQUIRED_KEYS = ["sipUri", "password", "wssUrl", "destination"];
+  const PHASES = new Set(["idle", "registering", "dialing", "inCall", "ended", "failed"]);
+  const BUSY_PHASES = new Set(["registering", "dialing", "inCall"]);
+  const CALL_ERROR_ID = "call-error";
+  const FIELD_ERRORS = new Set([
+    "required",
+    "invalidSipUri",
+    "invalidWssUrl",
+    "invalidDestination",
+  ]);
+  const AUTH_STATUS = new Set([401, 403, 407]);
+  const AUTH_CAUSES = new Set(["Authentication Error", "Rejected"]);
+  const MEDIA_PERMISSION_CAUSES = new Set([
+    "User Denied Media Access",
+    "NotAllowedError",
+    "PermissionDeniedError",
+    "SecurityError",
+  ]);
+  const MEDIA_CAUSES = new Set([
+    "WebRTC Error",
+    "Bad Media Description",
+    "RTP Timeout",
+    "Incompatible SDP",
+    "Missing SDP",
+  ]);
 
   const isModeAConfig = (value) => {
     if (!value || typeof value !== "object") return false;
@@ -65,6 +125,29 @@
     }
     return value.stunUrl == null || typeof value.stunUrl === "string";
   };
+
+  // SIP URI 只做形狀檢查：scheme、非空 user、非空 host，且不含空白。
+  // 裸號碼與省略 domain 一律視為無效，不自動補 scheme 或猜 WSS host。
+  const SIP_URI_PATTERN = /^(sips?):([^@\s]+)@([^\s@]+)$/i;
+
+  const isValidSipUri = (value) => SIP_URI_PATTERN.test(value);
+
+  const isValidDestination = isValidSipUri;
+
+  const isValidWssUrl = (value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "wss:" && url.hostname !== "";
+    } catch (_) {
+      return false;
+    }
+  };
+
+  // 只在安全來源（HTTPS／localhost）且瀏覽器提供 getUserMedia 時才可通話。
+  const hasMediaCapture = () =>
+    Boolean(window.isSecureContext) &&
+    Boolean(navigator.mediaDevices) &&
+    typeof navigator.mediaDevices.getUserMedia === "function";
 
   const el = (tag, options = {}) => {
     const node = document.createElement(tag);
@@ -78,11 +161,77 @@
     return node;
   };
 
+  // 單一 error 節點的唯一寫入者：同步文字、aria-describedby 與焦點。
+  // 只保留一個 describedby 目標，換錯誤或清除時先移除舊連結。
+  const createErrorPresenter = (errorEl) => {
+    let described = null;
+
+    const unlink = () => {
+      if (described) described.removeAttribute("aria-describedby");
+      described = null;
+    };
+
+    const clear = () => {
+      unlink();
+      errorEl.textContent = "";
+      delete errorEl.dataset.error;
+    };
+
+    const show = (key, target, { focus = true } = {}) => {
+      unlink();
+      errorEl.textContent = TEXT.error[key];
+      errorEl.dataset.error = key;
+      if (target) {
+        target.setAttribute("aria-describedby", errorEl.id);
+        if (FIELD_ERRORS.has(key)) target.setAttribute("aria-invalid", "true");
+        described = target;
+        if (focus && document.activeElement !== target) target.focus();
+      }
+    };
+
+    // 使用者修正被標記的欄位時，清掉該欄的 invalid 與對應錯誤；
+    // 其他欄位的編輯不動目前錯誤，下一次 submit 會重新驗證全部欄位。
+    const release = (node) => {
+      if (described !== node) return;
+      if (!FIELD_ERRORS.has(errorEl.dataset.error)) return;
+      clear();
+    };
+
+    return { show, clear, release };
+  };
+
+  const classifyRegistrationFailure = (data) => {
+    const status = data && data.response ? data.response.status_code : null;
+    const cause = data ? data.cause : null;
+    if (AUTH_STATUS.has(status) || AUTH_CAUSES.has(cause)) return "authFailed";
+    return "registerNetworkFailed";
+  };
+
+  const classifySessionFailure = (data) => {
+    const cause = data ? data.cause : null;
+    const name = cause && typeof cause === "object" ? cause.name : cause;
+    if (MEDIA_PERMISSION_CAUSES.has(name)) return "mediaPermissionDenied";
+    if (MEDIA_CAUSES.has(name)) return "mediaFailed";
+    return "destinationFailed";
+  };
+
   const statusLine = () =>
     el("p", {
       className: "status",
       text: TEXT.status.idle,
-      attrs: { role: "status", "aria-live": "polite", "data-state": "idle" },
+      attrs: {
+        role: "status",
+        "aria-live": "polite",
+        "data-phase": "idle",
+        "data-muted": "false",
+      },
+    });
+
+  const timerLine = () =>
+    el("p", {
+      className: "timer",
+      text: TEXT.timer.idle,
+      attrs: { role: "timer", "aria-live": "off", "aria-label": TEXT.timer.label },
     });
 
   const brand = () => {
@@ -97,22 +246,134 @@
   const remoteAudio = () =>
     el("audio", { attrs: { hidden: "", autoplay: "", playsinline: "" } });
 
+  // 單一 call chrome：status、timer、primary、mute 只存在這一組 DOM。
+  const callDock = ({ statusEl, timerEl, primaryEl, muteEl }) => {
+    const dock = el("section", {
+      className: "call-dock",
+      attrs: { "aria-label": TEXT.dockLabel, "data-phase": "idle", "data-muted": "false" },
+    });
+    const meta = el("div", { className: "dock-meta" });
+    const actions = el("div", { className: "actions" });
+    meta.append(statusEl, timerEl);
+    actions.append(primaryEl, muteEl);
+    dock.append(meta, actions);
+    return dock;
+  };
+
   const disableDebug = () => {
-    if (typeof JsSIP === "undefined") return false;
+    if (typeof JsSIP === "undefined" || typeof JsSIP.UA !== "function") return false;
     if (JsSIP.debug && typeof JsSIP.debug.disable === "function") JsSIP.debug.disable();
     return true;
   };
 
-  // 兩模式共用的通話核心：REGISTER → INVITE → 遠端音訊 → 靜音 → 掛斷 → teardown。
-  const createPhone = ({
+  const formatElapsed = (totalSeconds) => {
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    const pad = (value) => String(value).padStart(2, "0");
+    if (hours > 0) return `${hours}:${pad(minutes)}:${pad(seconds)}`;
+    return `${pad(minutes)}:${pad(seconds)}`;
+  };
+
+  // view 層唯一的 call state renderer。所有 UI 都由此渲染，呼叫端不得直接改按鈕或文字。
+  const createCallView = ({
+    stage,
+    titleEl,
     statusEl,
+    timerEl,
+    dockEl,
     primaryEl,
     muteEl,
-    errorEl,
+  }) => {
+    const state = { phase: "idle", muted: false, elapsedSeconds: 0 };
+    let confirmedAt = null;
+    let ticker = null;
+
+    const stopTimer = () => {
+      if (ticker !== null) {
+        clearInterval(ticker);
+        ticker = null;
+      }
+      confirmedAt = null;
+      state.elapsedSeconds = 0;
+    };
+
+    const renderTimer = () => {
+      timerEl.textContent =
+        state.phase === "idle" ? TEXT.timer.idle : formatElapsed(state.elapsedSeconds);
+    };
+
+    const tick = () => {
+      if (confirmedAt === null) return;
+      const next = Math.floor((Date.now() - confirmedAt) / 1000);
+      if (next === state.elapsedSeconds) return;
+      state.elapsedSeconds = next;
+      renderTimer();
+    };
+
+    const startTimer = () => {
+      stopTimer();
+      confirmedAt = Date.now();
+      ticker = setInterval(tick, 1000);
+    };
+
+    const render = () => {
+      const busy = BUSY_PHASES.has(state.phase);
+      stage.dataset.phase = state.phase;
+      stage.dataset.muted = String(state.muted);
+      if (dockEl) {
+        dockEl.dataset.phase = state.phase;
+        dockEl.dataset.muted = String(state.muted);
+      }
+      if (titleEl) titleEl.textContent = TEXT.heading[state.phase];
+      statusEl.textContent =
+        state.phase === "inCall" && state.muted ? TEXT.status.muted : TEXT.status[state.phase];
+      statusEl.dataset.phase = state.phase;
+      statusEl.dataset.muted = String(state.muted);
+      renderTimer();
+      primaryEl.textContent = busy ? TEXT.action.hangup : TEXT.action.start;
+      primaryEl.disabled = false;
+      if (muteEl) {
+        muteEl.disabled = state.phase !== "inCall";
+        muteEl.textContent = state.muted ? TEXT.action.unmute : TEXT.action.mute;
+        muteEl.setAttribute("aria-pressed", String(state.muted));
+      }
+    };
+
+    const setPhase = (phase) => {
+      if (!PHASES.has(phase)) return;
+      if (phase === "inCall") {
+        if (state.phase !== "inCall") {
+          state.muted = false;
+          startTimer();
+        }
+      } else {
+        stopTimer();
+        if (state.phase === "inCall") state.muted = false;
+      }
+      state.phase = phase;
+      render();
+    };
+
+    const setMuted = (muted) => {
+      if (state.phase !== "inCall") return;
+      state.muted = Boolean(muted);
+      render();
+    };
+
+    render();
+    return { setPhase, setMuted };
+  };
+
+  // 兩模式共用的通話核心：REGISTER → INVITE → 遠端音訊 → 靜音 → 掛斷 → teardown。
+  const createPhone = ({
+    view,
+    primaryEl,
+    muteEl,
+    errors,
     audioEl,
     getConfig,
     onActiveChange,
-    onStateChange,
   }) => {
     let ua = null;
     let session = null;
@@ -124,26 +385,13 @@
     // 每次撥打／收線都遞增；舊 UA／session 的延遲事件靠它作廢。
     let epoch = 0;
 
-    const setStatus = (key) => {
-      statusEl.textContent = TEXT.status[key];
-      statusEl.dataset.state = key;
-      if (onStateChange) onStateChange(key);
+    const setBusy = (busy) => {
+      active = busy;
+      if (onActiveChange) onActiveChange(busy);
     };
 
-    const setError = (key) => {
-      if (errorEl) errorEl.textContent = key ? TEXT.error[key] : "";
-    };
-
-    const setIdle = () => {
-      active = false;
-      primaryEl.textContent = TEXT.action.start;
-      primaryEl.disabled = false;
-      if (muteEl) {
-        muteEl.disabled = true;
-        muteEl.textContent = TEXT.action.mute;
-        muteEl.setAttribute("aria-pressed", "false");
-      }
-      if (onActiveChange) onActiveChange(false);
+    const clearError = () => {
+      if (errors) errors.clear();
     };
 
     const playRemote = () => {
@@ -188,13 +436,14 @@
         }
       }
       audioEl.srcObject = null;
-      setIdle();
+      setBusy(false);
+      view.setPhase("idle");
     };
 
-    const fail = () => {
+    const fail = (key) => {
       teardown();
-      setStatus("failed");
-      setError("callFailed");
+      view.setPhase("failed");
+      if (errors) errors.show(key, primaryEl);
     };
 
     // 本地掛斷：先作廢 token（terminate 可能同步觸發 ended），再送 BYE 並拆掉 UA。
@@ -210,21 +459,20 @@
         }
       }
       teardown();
-      setStatus("idle");
-      setError(null);
+      view.setPhase("idle");
+      clearError();
     };
 
     const release = () => {
       teardown();
-      setStatus("ended");
-      setError(null);
+      view.setPhase("ended");
+      clearError();
     };
 
     const onConfirmed = (token) => {
       if (token !== epoch) return;
       confirmed = true;
-      setStatus("inCall");
-      if (muteEl) muteEl.disabled = false;
+      view.setPhase("inCall");
       if (remoteStream) {
         attachStream(remoteStream);
       } else {
@@ -245,10 +493,10 @@
           pcConfig,
           eventHandlers: {
             progress: () => {
-              if (token === epoch) setStatus("dialing");
+              if (token === epoch) view.setPhase("dialing");
             },
-            failed: () => {
-              if (token === epoch) fail();
+            failed: (data) => {
+              if (token === epoch) fail(classifySessionFailure(data));
             },
             ended: () => {
               if (token === epoch) release();
@@ -264,14 +512,14 @@
               });
               pc.addEventListener("connectionstatechange", () => {
                 if (token === epoch && pc.connectionState === "failed") {
-                  fail();
+                  fail("mediaFailed");
                 }
               });
             },
           },
         });
       } catch (_) {
-        fail();
+        fail("destinationFailed");
         return;
       }
       if (token !== epoch) {
@@ -283,7 +531,7 @@
         return;
       }
       if (!created) {
-        fail();
+        fail("destinationFailed");
         return;
       }
       session = created;
@@ -291,21 +539,22 @@
 
     const start = () => {
       if (active) return;
-      const config = getConfig();
-      if (!config) {
-        setError("required");
+      // 防禦性檢查：不依賴初始 disabled，非安全來源或無 mediaDevices 時直接擋下。
+      if (!hasMediaCapture()) {
+        if (errors) errors.show("insecureContext", primaryEl, { focus: false });
+        primaryEl.disabled = true;
         return;
       }
+      const config = getConfig();
+      // getConfig 自己負責顯示欄位錯誤，這裡不再覆寫。
+      if (!config) return;
       const token = ++epoch;
-      active = true;
-      primaryEl.textContent = TEXT.action.hangup;
-      if (muteEl) muteEl.disabled = true;
-      if (onActiveChange) onActiveChange(true);
-      setError(null);
+      setBusy(true);
+      clearError();
       unlockAudio();
-      setStatus("registering");
+      view.setPhase("registering");
       if (!disableDebug()) {
-        fail();
+        fail("libraryMissing");
         return;
       }
       try {
@@ -317,15 +566,15 @@
           mediaConstraints: MEDIA,
         });
       } catch (_) {
-        fail();
+        fail("registerNetworkFailed");
         return;
       }
       ua.on("registered", () => {
         if (token !== epoch || !ua || session) return;
         startCall(token, config);
       });
-      ua.on("registrationFailed", () => {
-        if (token === epoch) fail();
+      ua.on("registrationFailed", (data) => {
+        if (token === epoch) fail(classifyRegistrationFailure(data));
       });
       ua.start();
     };
@@ -345,15 +594,11 @@
         if (muted) {
           session.unmute({ audio: true });
           muted = false;
-          muteEl.textContent = TEXT.action.mute;
-          muteEl.setAttribute("aria-pressed", "false");
-          setStatus("inCall");
+          view.setMuted(false);
         } else {
           session.mute({ audio: true });
           muted = true;
-          muteEl.textContent = TEXT.action.unmute;
-          muteEl.setAttribute("aria-pressed", "true");
-          setStatus("muted");
+          view.setMuted(true);
         }
       });
     }
@@ -365,24 +610,33 @@
 
     const stage = el("main", {
       className: "stage call-stage",
-      attrs: { "aria-labelledby": "mode-a-title", "data-state": "idle" },
+      attrs: {
+        "aria-labelledby": "mode-a-title",
+        "data-phase": "idle",
+        "data-muted": "false",
+      },
     });
     const card = el("section", { className: "call-card" });
     const header = el("header", { className: "card-header" });
-    const statusEl = statusLine();
-    header.append(brand(), statusEl);
+    header.append(brand());
 
     const intro = el("div", { className: "call-intro" });
+    const titleEl = el("h1", {
+      className: "display-title",
+      text: TEXT.heading.idle,
+      attrs: { id: "mode-a-title" },
+    });
     intro.append(
       el("p", { className: "eyebrow", text: TEXT.eyebrow }),
-      el("h1", { className: "display-title", text: TEXT.callReady, attrs: { id: "mode-a-title" } }),
+      titleEl,
       el("p", { className: "lede", text: TEXT.callSubtitle }),
     );
 
     const visualizer = el("div", { className: "visualizer", attrs: { "aria-hidden": "true" } });
     for (let index = 0; index < 7; index += 1) visualizer.append(el("span"));
 
-    const actions = el("div", { className: "actions" });
+    const statusEl = statusLine();
+    const timerEl = timerLine();
     const primaryEl = el("button", {
       className: "primary",
       text: TEXT.action.start,
@@ -394,22 +648,41 @@
       attrs: { type: "button", "aria-pressed": "false" },
     });
     muteEl.disabled = true;
-    actions.append(primaryEl, muteEl);
+    const dock = callDock({ statusEl, timerEl, primaryEl, muteEl });
 
     const audioEl = remoteAudio();
-    card.append(header, intro, visualizer, actions, audioEl);
-    stage.append(card);
+    const errorEl = el("p", {
+      className: "error",
+      attrs: { id: CALL_ERROR_ID, role: "alert" },
+    });
+    const errors = createErrorPresenter(errorEl);
+    card.append(header, intro, visualizer, audioEl);
+    stage.append(card, errorEl, dock);
     app.append(stage);
 
-    createPhone({
+    const view = createCallView({
+      stage,
+      titleEl,
       statusEl,
+      timerEl,
+      dockEl: dock,
       primaryEl,
       muteEl,
+    });
+
+    // 與模式 B 一致：建立時即擋下非安全來源，避免使用者點擊後才失敗。
+    if (!hasMediaCapture()) {
+      primaryEl.disabled = true;
+      errors.show("insecureContext", primaryEl, { focus: false });
+    }
+
+    createPhone({
+      view,
+      primaryEl,
+      muteEl,
+      errors,
       audioEl,
       getConfig: () => config,
-      onStateChange: (state) => {
-        stage.dataset.state = state;
-      },
     });
   };
 
@@ -419,11 +692,14 @@
 
     const stage = el("main", {
       className: "stage workspace",
-      attrs: { "aria-labelledby": "mode-b-title", "data-state": "idle" },
+      attrs: {
+        "aria-labelledby": "mode-b-title",
+        "data-phase": "idle",
+        "data-muted": "false",
+      },
     });
     const header = el("header", { className: "workspace-header" });
-    const statusEl = statusLine();
-    header.append(brand(), statusEl);
+    header.append(brand());
 
     const layout = el("div", { className: "workspace-grid" });
     const dialerColumn = el("div", { className: "dialer-column" });
@@ -438,6 +714,12 @@
       el("p", { className: "panel-copy", text: TEXT.dialerSubtitle }),
     );
 
+    const errorEl = el("p", {
+      className: "error",
+      attrs: { id: CALL_ERROR_ID, role: "alert" },
+    });
+    const errors = createErrorPresenter(errorEl);
+
     const inputs = {};
     const addField = (key, parent) => {
       const id = `field-${key}`;
@@ -450,7 +732,10 @@
       };
       if (TEXT.hints[key]) attrs.placeholder = TEXT.hints[key];
       const input = el("input", { attrs });
-      input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
+      input.addEventListener("input", () => {
+        input.removeAttribute("aria-invalid");
+        errors.release(input);
+      });
       const field = el("div", { className: "field" });
       field.append(el("label", { text: TEXT.fields[key], attrs: { for: id } }), input);
       parent.append(field);
@@ -460,29 +745,75 @@
     const dialerFields = el("div", { className: "fields dialer-fields" });
     addField("destination", dialerFields);
 
-    // 撥盤只有一組數字鍵，寫進目的欄；清除鍵只清空目的欄。
+    // 撥盤只編輯目的欄：在 selectionStart／selectionEnd 插入或取代，不重寫整串，
+    // 貼上的完整 SIP URI 因而保持原值。setRangeText 會把游標移到插入內容之後。
+    const destination = inputs.destination;
+    const destinationRange = () => {
+      const fallback = destination.value.length;
+      const start = destination.selectionStart;
+      const end = destination.selectionEnd;
+      return [
+        typeof start === "number" ? start : fallback,
+        typeof end === "number" ? end : fallback,
+      ];
+    };
+    const editDestination = (text, start, end) => {
+      destination.setRangeText(text, start, end, "end");
+      const caret = start + text.length;
+      destination.setSelectionRange(caret, caret);
+      // 讓 addField 的 input listener 清掉 aria-invalid，與手動輸入一致。
+      destination.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    // 撥盤按鍵不搶焦點：input 一旦在 click 中失焦，Chrome 會在事件結束後把
+    // caret 重設到 0，連續按鍵就會逆序插入；保留原焦點也讓鍵盤操作可連按。
+    const keepDestinationFocus = (button) =>
+      button.addEventListener("mousedown", (event) => event.preventDefault());
+
     const pad = el("div", { className: "pad" });
     const padButtons = TEXT.pad.map((key) => {
       const button = el("button", { className: "key", text: key, attrs: { type: "button" } });
+      keepDestinationFocus(button);
       button.addEventListener("click", () => {
-        inputs.destination.value += key;
+        const [start, end] = destinationRange();
+        editDestination(key, start, end);
       });
       pad.append(button);
       return button;
     });
+
+    // 有選取時刪除選取；否則刪除游標前一字元；游標在開頭時不動作。
+    const backspaceButton = el("button", {
+      className: "key key-backspace",
+      text: TEXT.action.backspace,
+      attrs: { type: "button" },
+    });
+    keepDestinationFocus(backspaceButton);
+    backspaceButton.addEventListener("click", () => {
+      const [start, end] = destinationRange();
+      if (start !== end) {
+        editDestination("", start, end);
+      } else if (start > 0) {
+        editDestination("", start - 1, start);
+      }
+    });
+
     const clearButton = el("button", {
       className: "key key-clear",
       text: TEXT.action.clear,
       attrs: { type: "button" },
     });
+    keepDestinationFocus(clearButton);
     clearButton.addEventListener("click", () => {
       inputs.destination.value = "";
+      // 與手動編輯一致：input listener 清掉 aria-invalid、aria-describedby 與對應 error。
+      inputs.destination.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    pad.append(clearButton);
-    dialerPanel.append(panelHeading, dialerFields, pad);
+    const padActions = el("div", { className: "pad-actions" });
+    padActions.append(backspaceButton, clearButton);
+    dialerPanel.append(panelHeading, dialerFields, pad, padActions);
 
-    const errorEl = el("p", { className: "error", attrs: { role: "alert" } });
-    const actions = el("div", { className: "actions dialer-actions" });
+    const statusEl = statusLine();
+    const timerEl = timerLine();
     const primaryEl = el("button", {
       className: "primary",
       text: TEXT.action.start,
@@ -494,8 +825,8 @@
       attrs: { type: "button", "aria-pressed": "false" },
     });
     muteEl.disabled = true;
-    actions.append(primaryEl, muteEl);
-    dialerColumn.append(dialerPanel, errorEl, actions);
+    const dock = callDock({ statusEl, timerEl, primaryEl, muteEl });
+    dialerColumn.append(dialerPanel, errorEl, dock);
 
     const detailsAttrs = window.matchMedia("(min-width: 901px)").matches ? { open: "" } : {};
     const details = el("details", { className: "connection-details", attrs: detailsAttrs });
@@ -513,7 +844,12 @@
     stage.append(header, layout, audioEl);
     app.append(stage);
 
-    const lockables = [...Object.values(inputs), ...padButtons, clearButton];
+    const lockables = [
+      ...Object.values(inputs),
+      ...padButtons,
+      backspaceButton,
+      clearButton,
+    ];
     const getConfig = () => {
       const read = (key, trim = true) => (trim ? inputs[key].value.trim() : inputs[key].value);
       const config = {
@@ -523,31 +859,57 @@
         destination: read("destination"),
         stunUrl: read("stunUrl"),
       };
+      Object.values(inputs).forEach((input) => input.removeAttribute("aria-invalid"));
       const missing = REQUIRED_KEYS.find((key) => config[key].trim() === "");
       if (missing) {
-        Object.values(inputs).forEach((input) => input.removeAttribute("aria-invalid"));
         details.open = true;
-        inputs[missing].setAttribute("aria-invalid", "true");
-        inputs[missing].focus();
+        errors.show("required", inputs[missing]);
         return null;
       }
+      if (!isValidSipUri(config.sipUri)) {
+        details.open = true;
+        errors.show("invalidSipUri", inputs.sipUri);
+        return null;
+      }
+      if (!isValidWssUrl(config.wssUrl)) {
+        details.open = true;
+        errors.show("invalidWssUrl", inputs.wssUrl);
+        return null;
+      }
+      if (!isValidDestination(config.destination)) {
+        errors.show("invalidDestination", inputs.destination);
+        return null;
+      }
+      errors.clear();
       return config;
     };
 
-    createPhone({
+    const view = createCallView({
+      stage,
       statusEl,
+      timerEl,
+      dockEl: dock,
       primaryEl,
       muteEl,
-      errorEl,
+    });
+
+    // 建立模式 B 時即擋下非安全來源：primary 停用，且不建立 UA、不呼叫 getUserMedia。
+    if (!hasMediaCapture()) {
+      primaryEl.disabled = true;
+      errors.show("insecureContext", primaryEl, { focus: false });
+    }
+
+    createPhone({
+      view,
+      primaryEl,
+      muteEl,
+      errors,
       audioEl,
       getConfig,
       onActiveChange: (busy) => {
         lockables.forEach((node) => {
           node.disabled = busy;
         });
-      },
-      onStateChange: (state) => {
-        stage.dataset.state = state;
       },
     });
   };
