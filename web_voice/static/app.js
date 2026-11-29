@@ -488,7 +488,13 @@
       text: TEXT.action.start,
       attrs: { type: "button" },
     });
-    actions.append(primaryEl);
+    const muteEl = el("button", {
+      className: "mute",
+      text: TEXT.action.mute,
+      attrs: { type: "button", "aria-pressed": "false" },
+    });
+    muteEl.disabled = true;
+    actions.append(primaryEl, muteEl);
     dialerColumn.append(dialerPanel, errorEl, actions);
 
     const detailsAttrs = window.matchMedia("(min-width: 901px)").matches ? { open: "" } : {};
@@ -531,6 +537,7 @@
     createPhone({
       statusEl,
       primaryEl,
+      muteEl,
       errorEl,
       audioEl,
       getConfig,

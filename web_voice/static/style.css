@@ -557,6 +557,9 @@ input:disabled {
 }
 
 .dialer-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
   padding: 10px;
   border: 1px solid rgba(232, 220, 198, 0.78);
   border-radius: 20px;
@@ -567,9 +570,19 @@ input:disabled {
 }
 
 .dialer-actions .primary {
-  width: 100%;
+  flex: 1;
+  width: auto;
+  min-width: 0;
   min-height: 54px;
   border-radius: 14px;
+}
+
+.dialer-actions .mute {
+  flex: 0 0 auto;
+  min-height: 54px;
+  padding: 0 18px;
+  border-radius: 14px;
+  font-size: 0.9rem;
 }
 
 .error {

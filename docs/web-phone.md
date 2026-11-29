@@ -59,6 +59,7 @@
 - Desktop 預設展開連線設定；mobile 預設收合。缺必填欄位時會自動展開、標記並聚焦第一個無效欄位。
 - 單一組數字鍵寫入「目的 URI／號碼」欄；「清除」只清空該欄，不動其他欄位。
 - 撥號中／通話中會鎖住所有欄位與撥盤鍵；缺必填欄位時顯示提示，不發送任何 SIP 訊息。
+- 主要操作旁常駐顯示「靜音」按鈕：待命、註冊中、撥號中為 disabled，通話中可切換「靜音／取消靜音」並以 `aria-pressed` 表達狀態。
 - 使用與模式 A 相同的本地聲波背景，但提高遮罩強度；表單面板保持高對比。
 - Mobile 的主要操作固定於底部，頁尾保留足夠空間，避免遮住最後一個欄位。
 - 使用者輸入的帳密不寫入 localStorage、URL、console 或日誌，重新載入即消失。
@@ -238,12 +239,13 @@ PBX 全鏈證明的是：瀏覽器 REGISTER → INVITE → iptel → FreePBX `[d
 | 驗收 | 環境 | 結果 |
 |---|---|---|
 | 模式 A DOM | Chrome／Edge／Firefox | `0 input`／`2 buttons`；靜音常駐且 disabled；無水平溢出 |
-| 模式 B DOM | Chrome／Edge／Firefox | `5 input`／`14 buttons`／`5 label`；無水平溢出 |
+| 模式 B DOM | Chrome／Edge／Firefox | `5 input`／`15 buttons`／`5 label`；無水平溢出 |
 | 響應式 | 三瀏覽器 × 320／390／768／1440px | 背景圖載入；mobile 設定收合、CTA fixed；desktop 設定展開、CTA static |
 | 表單復原 | Chrome mobile | 缺少 SIP 設定或目的 URI 時自動展開設定、聚焦欄位並標記 `aria-invalid` |
 | 撥盤 | Chrome mobile | 數字鍵寫入目的欄；清除只清空目的欄，不清除其他設定 |
 | 鍵盤與動效 | Chrome／Firefox | `<summary>` 可用 Enter 切換；reduced-motion 下音條動畫停止 |
 | 頁尾遮擋 | Chrome mobile | 捲至頁尾時最後一個設定說明位於固定 CTA 上方 |
+| 模式 B 靜音 | Chrome（模擬 JsSIP 狀態） | idle disabled → 通話中啟用 → 靜音中／`aria-pressed=true` → 取消靜音 → 掛斷後重置 |
 | 實撥 | 使用者實測 | 回報實際通話正常；瀏覽器、SIP 狀態碼與 PBX 明細未記錄 |
 
 ## 7. 安全與憑證邊界
