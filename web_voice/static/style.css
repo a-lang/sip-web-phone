@@ -16,8 +16,9 @@
   --radius-xl: 32px;
   --radius-lg: 24px;
   --radius-md: 14px;
-  --font-body: "Plus Jakarta Sans", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-  --font-display: Fraunces, "Noto Serif TC", "Songti TC", STSong, Georgia, serif;
+  --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-display: "Noto Serif TC", "Songti TC", STSong, Georgia, serif;
+  --dock-keyboard-offset: 0px;
 }
 
 * {
@@ -70,6 +71,15 @@ body.mode-b::after {
   background: rgba(248, 245, 236, 0.4);
 }
 
+/* 模式 A：背景退到 call card 之後，卡片與控制成為主角。 */
+body.mode-a::before {
+  opacity: 0.72;
+}
+
+body.mode-a::after {
+  background: rgba(248, 245, 236, 0.34);
+}
+
 #app {
   position: relative;
   z-index: 1;
@@ -78,8 +88,6 @@ body.mode-b::after {
 }
 
 body.mode-a {
-  display: grid;
-  place-items: center;
   padding: clamp(20px, 4vw, 56px);
 }
 
@@ -233,8 +241,13 @@ summary:focus-visible {
 
 /* 模式 A：單一通話卡。 */
 .call-stage {
-  max-width: 700px;
+  max-width: 560px;
   margin: 0 auto;
+}
+
+/* 模式 A 的 dock 與卡片貼合成一個整體；B 的欄距維持不變。 */
+.call-stage .call-dock {
+  margin-top: 12px;
 }
 
 .call-stage > .error {
@@ -244,7 +257,7 @@ summary:focus-visible {
 .call-card {
   position: relative;
   overflow: hidden;
-  padding: clamp(28px, 5vw, 56px);
+  padding: clamp(22px, 4vw, 38px);
   border: 1px solid rgba(232, 220, 198, 0.88);
   border-radius: var(--radius-xl);
   background: var(--surface-soft);
@@ -263,7 +276,7 @@ summary:focus-visible {
 }
 
 .call-intro {
-  margin: clamp(38px, 7vw, 64px) 0 18px;
+  margin: clamp(20px, 3.5vw, 30px) 0 18px;
 }
 
 .eyebrow {
@@ -278,10 +291,10 @@ summary:focus-visible {
 .display-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(2.5rem, 7vw, 4.7rem);
+  font-size: clamp(2rem, 4.5vw, 2.75rem);
   font-weight: 500;
-  letter-spacing: -0.04em;
-  line-height: 1.04;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
 
 .lede {
@@ -289,70 +302,6 @@ summary:focus-visible {
   margin: 18px auto 0;
   color: var(--muted);
   font-size: clamp(0.95rem, 2vw, 1.08rem);
-}
-
-.visualizer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 54px;
-  margin: 14px 0 24px;
-}
-
-.visualizer span {
-  width: 4px;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--accent);
-  opacity: 0.28;
-  transform-origin: center;
-}
-
-.visualizer span:nth-child(2),
-.visualizer span:nth-child(6) {
-  height: 20px;
-}
-
-.visualizer span:nth-child(3),
-.visualizer span:nth-child(5) {
-  height: 30px;
-}
-
-.visualizer span:nth-child(4) {
-  height: 40px;
-}
-
-.stage[data-phase="registering"] .visualizer span,
-.stage[data-phase="dialing"] .visualizer span,
-.stage[data-phase="inCall"] .visualizer span {
-  opacity: 0.72;
-  animation: voice-wave 820ms ease-in-out infinite alternate;
-}
-
-.visualizer span:nth-child(2) {
-  animation-delay: -160ms;
-}
-
-.visualizer span:nth-child(3) {
-  animation-delay: -320ms;
-}
-
-.visualizer span:nth-child(4) {
-  animation-delay: -480ms;
-}
-
-.visualizer span:nth-child(5) {
-  animation-delay: -640ms;
-}
-
-.visualizer span:nth-child(6) {
-  animation-delay: -800ms;
-}
-
-.stage[data-phase="inCall"][data-muted="true"] .visualizer span {
-  animation-play-state: paused;
-  opacity: 0.32;
 }
 
 /* 單一 call chrome／dock：桌面 static；手機僅以 CSS 改 fixed。 */
@@ -387,6 +336,19 @@ summary:focus-visible {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.call-dock .destination {
+  flex: 1 1 auto;
+  margin: 0;
+  overflow: hidden;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -446,8 +408,31 @@ summary:focus-visible {
 
 /* 模式 B：撥號優先，連線設定漸進展開。 */
 .workspace {
-  max-width: 1120px;
+  max-width: 1080px;
   margin: 0 auto;
+}
+
+/* 模式 B 的 dock 是 workspace 頂部的 active call bar：桌面 sticky，手機轉 fixed。 */
+.workspace > .call-dock {
+  position: sticky;
+  top: 16px;
+  z-index: 15;
+  margin: 0 0 24px;
+  padding: 8px 12px;
+}
+
+/* Idle 維持 compact；通話階段提高目的地與計時的對比。 */
+.workspace > .call-dock[data-phase="idle"] .timer {
+  color: var(--faint);
+  font-weight: 600;
+}
+
+.workspace > .call-dock[data-phase="idle"] .destination {
+  color: var(--faint);
+}
+
+.workspace > .call-dock:not([data-phase="idle"]) .timer {
+  font-weight: 750;
 }
 
 .workspace-header {
@@ -460,7 +445,7 @@ summary:focus-visible {
 
 .workspace-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
   gap: 24px;
   align-items: start;
 }
@@ -480,6 +465,15 @@ summary:focus-visible {
   box-shadow: 0 20px 60px -34px rgba(33, 31, 26, 0.42);
   backdrop-filter: blur(16px) saturate(130%);
   -webkit-backdrop-filter: blur(16px) saturate(130%);
+}
+
+/* 連線設定退到撥號之後：較淡的背景、邊框與陰影，不與 active call bar 競爭。 */
+.connection-details {
+  border-color: rgba(232, 220, 198, 0.62);
+  background: rgba(255, 253, 248, 0.72);
+  box-shadow: 0 12px 34px -30px rgba(33, 31, 26, 0.28);
+  backdrop-filter: blur(10px) saturate(115%);
+  -webkit-backdrop-filter: blur(10px) saturate(115%);
 }
 
 .dialer-panel {
@@ -677,19 +671,26 @@ input:disabled {
   font-size: 0.78rem;
 }
 
-@keyframes voice-wave {
-  from {
-    transform: scaleY(0.55);
-  }
-  to {
-    transform: scaleY(1.25);
-  }
-}
-
 @media (max-width: 900px) {
+  /* dock 固定後預留高度，最後內容仍可捲到 dock 上方。鍵盤開啟時同步加高可捲範圍。 */
   body.mode-a,
   body.mode-b {
-    padding-bottom: 156px;
+    padding-bottom: calc(
+      208px + env(safe-area-inset-bottom) + var(--dock-keyboard-offset, 0px)
+    );
+  }
+
+  html {
+    scroll-padding-bottom: calc(
+      208px + env(safe-area-inset-bottom) + var(--dock-keyboard-offset, 0px)
+    );
+  }
+
+  .workspace input,
+  .workspace summary {
+    scroll-margin-bottom: calc(
+      208px + env(safe-area-inset-bottom) + var(--dock-keyboard-offset, 0px)
+    );
   }
 
   .workspace {
@@ -700,13 +701,16 @@ input:disabled {
     grid-template-columns: 1fr;
   }
 
-  .call-dock {
+  /* 同一 dock：桌面 sticky 頂欄，手機改 fixed 底部，不 reparent。 */
+  .call-dock,
+  .workspace > .call-dock {
     position: fixed;
+    top: auto;
     right: 16px;
-    bottom: max(12px, env(safe-area-inset-bottom));
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--dock-keyboard-offset, 0px));
     left: 16px;
     z-index: 20;
-    margin-top: 0;
+    margin: 0;
     padding: 10px;
     border-radius: 18px;
     background: rgba(255, 253, 248, 0.94);
@@ -726,10 +730,18 @@ input:disabled {
   .call-dock {
     flex-direction: column;
     align-items: stretch;
+    flex-wrap: nowrap;
   }
 
   .call-dock .dock-meta {
     justify-content: space-between;
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+
+  .call-dock .status,
+  .call-dock .timer {
+    flex: 0 0 auto;
   }
 
   .card-header,
@@ -752,7 +764,7 @@ input:disabled {
   }
 
   .display-title {
-    font-size: clamp(2.35rem, 12vw, 3.4rem);
+    font-size: clamp(1.85rem, 8.5vw, 2.4rem);
   }
 
   .dialer-panel {
@@ -793,9 +805,5 @@ input:disabled {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-  }
-
-  .visualizer span {
-    animation: none !important;
   }
 }

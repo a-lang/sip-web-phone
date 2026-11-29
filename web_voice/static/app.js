@@ -50,6 +50,8 @@
       label: "通話計時",
     },
     dockLabel: "通話控制",
+    destinationSummary: "目的地已設定",
+    destinationEmpty: "尚未設定目的地",
     fields: {
       sipUri: "SIP URI",
       password: "密碼",
@@ -234,6 +236,9 @@
       attrs: { role: "timer", "aria-live": "off", "aria-label": TEXT.timer.label },
     });
 
+  // 目的地摘要只放隱私安全文案（不顯示 SIP URI／號碼），由 mode 決定是否傳入。
+  const destinationLine = (text) => el("p", { className: "destination", text });
+
   const brand = () => {
     const node = el("div", { className: "brand" });
     node.append(
@@ -246,18 +251,66 @@
   const remoteAudio = () =>
     el("audio", { attrs: { hidden: "", autoplay: "", playsinline: "" } });
 
-  // 單一 call chrome：status、timer、primary、mute 只存在這一組 DOM。
-  const callDock = ({ statusEl, timerEl, primaryEl, muteEl }) => {
+  // 單一 call chrome：status、可選 destination、timer、primary、mute 只存在這一組 DOM。
+  const callDock = ({ statusEl, timerEl, primaryEl, muteEl, destinationEl }) => {
     const dock = el("section", {
       className: "call-dock",
       attrs: { "aria-label": TEXT.dockLabel, "data-phase": "idle", "data-muted": "false" },
     });
     const meta = el("div", { className: "dock-meta" });
     const actions = el("div", { className: "actions" });
-    meta.append(statusEl, timerEl);
+    meta.append(statusEl);
+    if (destinationEl) meta.append(destinationEl);
+    meta.append(timerEl);
     actions.append(primaryEl, muteEl);
     dock.append(meta, actions);
     return dock;
+  };
+
+  // 固定 dock 貼著 visualViewport 底部：軟鍵盤開啟時把 dock 抬到鍵盤上方，並把剛聚焦的
+  // 欄位捲到 dock 之上。不支援 visualViewport 時 CSS 只退回 safe-area bottom。
+  const setupDockViewport = (stage, dock) => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement;
+    let focused = null;
+
+    const reveal = (node) => {
+      const rect = node.getBoundingClientRect();
+      const dockRect = dock.getBoundingClientRect();
+      const gap = 20;
+      // 桌面的 dock 是 sticky 頂欄，遮擋方向相反。
+      if (getComputedStyle(dock).position === "sticky") {
+        if (rect.top < dockRect.bottom + gap) {
+          window.scrollBy(0, rect.top - dockRect.bottom - gap);
+        }
+        return;
+      }
+      if (rect.bottom > dockRect.top - gap) {
+        window.scrollBy(0, rect.bottom - dockRect.top + gap);
+      }
+    };
+
+    const update = () => {
+      const overlap = Math.max(
+        0,
+        Math.round(window.innerHeight - viewport.height - viewport.offsetTop)
+      );
+      root.style.setProperty("--dock-keyboard-offset", `${overlap}px`);
+      if (focused && document.activeElement === focused) reveal(focused);
+    };
+
+    stage.addEventListener("focusin", (event) => {
+      const node = event.target;
+      if (!(node instanceof HTMLElement) || !node.matches("input, summary")) return;
+      focused = node;
+      requestAnimationFrame(() => {
+        if (document.activeElement === node) reveal(node);
+      });
+    });
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    update();
   };
 
   const disableDebug = () => {
@@ -632,9 +685,6 @@
       el("p", { className: "lede", text: TEXT.callSubtitle }),
     );
 
-    const visualizer = el("div", { className: "visualizer", attrs: { "aria-hidden": "true" } });
-    for (let index = 0; index < 7; index += 1) visualizer.append(el("span"));
-
     const statusEl = statusLine();
     const timerEl = timerLine();
     const primaryEl = el("button", {
@@ -648,7 +698,13 @@
       attrs: { type: "button", "aria-pressed": "false" },
     });
     muteEl.disabled = true;
-    const dock = callDock({ statusEl, timerEl, primaryEl, muteEl });
+    const dock = callDock({
+      statusEl,
+      timerEl,
+      primaryEl,
+      muteEl,
+      destinationEl: destinationLine(TEXT.destinationSummary),
+    });
 
     const audioEl = remoteAudio();
     const errorEl = el("p", {
@@ -656,7 +712,7 @@
       attrs: { id: CALL_ERROR_ID, role: "alert" },
     });
     const errors = createErrorPresenter(errorEl);
-    card.append(header, intro, visualizer, audioEl);
+    card.append(header, intro, audioEl);
     stage.append(card, errorEl, dock);
     app.append(stage);
 
@@ -744,6 +800,14 @@
 
     const dialerFields = el("div", { className: "fields dialer-fields" });
     addField("destination", dialerFields);
+    // dock 目的地摘要只鏡射目前目的欄（trim 後）；空值顯示提示，不顯示密碼或 WSS URL。
+    const destinationEl = destinationLine(TEXT.destinationEmpty);
+    const syncDestination = () => {
+      const value = inputs.destination.value.trim();
+      destinationEl.textContent = value || TEXT.destinationEmpty;
+    };
+    inputs.destination.addEventListener("input", syncDestination);
+    syncDestination();
 
     // 撥盤只編輯目的欄：在 selectionStart／selectionEnd 插入或取代，不重寫整串，
     // 貼上的完整 SIP URI 因而保持原值。setRangeText 會把游標移到插入內容之後。
@@ -825,8 +889,8 @@
       attrs: { type: "button", "aria-pressed": "false" },
     });
     muteEl.disabled = true;
-    const dock = callDock({ statusEl, timerEl, primaryEl, muteEl });
-    dialerColumn.append(dialerPanel, errorEl, dock);
+    const dock = callDock({ statusEl, timerEl, primaryEl, muteEl, destinationEl });
+    dialerColumn.append(dialerPanel, errorEl);
 
     const detailsAttrs = window.matchMedia("(min-width: 901px)").matches ? { open: "" } : {};
     const details = el("details", { className: "connection-details", attrs: detailsAttrs });
@@ -841,8 +905,9 @@
 
     layout.append(dialerColumn, details);
     const audioEl = remoteAudio();
-    stage.append(header, layout, audioEl);
+    stage.append(header, dock, layout, audioEl);
     app.append(stage);
+    setupDockViewport(stage, dock);
 
     const lockables = [
       ...Object.values(inputs),
