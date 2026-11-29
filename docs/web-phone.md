@@ -1,7 +1,7 @@
 # Web SIP Phone 使用與部署說明
 
-> 狀態日期：2026-11-28。本文件描述**目前 repo 的實際行為**，並明確標示哪些工作尚未執行。
-> 介面規範以 [`DESIGN.md`](../DESIGN.md) 為準；變更記錄見 [`CHANGELOG.md`](../CHANGELOG.md)。
+> 狀態日期：2026-11-29。本文件描述**目前 repo 的實際行為**，並明確標示哪些工作尚未執行。
+> 介面實作以現行 `app.js`／`style.css` 為準；變更記錄見 [`CHANGELOG.md`](../CHANGELOG.md)。
 
 ## 1. 定位與現況
 
@@ -19,7 +19,7 @@
 |---|---|
 | PoC G0–G3（48 passed） | 全綠，但那是**舊 Python 架構**的證據；`config.py`／`server.py`／舊測試已移除 |
 | 步驟 1：清除 Python runtime、pytest、`uv.lock`、`pyproject.toml`、`.env.example` | 已完成 |
-| 步驟 2：`DESIGN.md` 整份重寫（雙模式、規則標記） | 已完成 |
+| UI 設計文件 | `DESIGN.md` 已移除；現行介面以程式碼與本文件為準 |
 | 步驟 3：前端雙模式（runtime 偵測、動態渲染） | 已完成 |
 | 步驟 4：本機／外網部署 | **只有本機可跑**；外網 VPS＋nginx＋Cloudflare **尚未實際部署** |
 | 步驟 6：三瀏覽器各 1 通＋PBX 全鏈重驗 | **Chrome 的 echo 對照與 PBX 全鏈（route→710）已完成並有 JSONL 足跡；Edge／Firefox 的語音通話尚未執行；三瀏覽器渲染驗收已完成** |
@@ -49,15 +49,18 @@
 - 主按鈕是同一個 `<button>`：待命時「開始撥打」，註冊中／撥號中／通話中為「掛斷」；第二個按鈕是「靜音」。
 - 顯示粗粒度狀態詞（待命／註冊中／撥號中／通話中／靜音中／已結束／失敗），不顯示號碼、SIP URI、帳號或伺服器位址。
 - 遠端音訊由一個無 `controls` 的 `<audio>` 承載，不計為控制項。
-- 背景為一層非互動裝飾氣泡（`aria-hidden`、`pointer-events: none`），不承接點擊或焦點。
+- 使用單一通話卡與本地暖色聲波背景；背景不承接點擊或焦點，`prefers-reduced-motion` 下保持靜態。
+- 靜音按鈕常駐可見，未連通時 disabled；通話中可切換「靜音／取消靜音」並以 `aria-pressed` 表達狀態。
 - 憑證只存在 closure 內；建立任何 JsSIP 物件前先呼叫 `JsSIP.debug.disable()`。
 
 ### 2.3 模式 B（公網固定此模式）
 
-- 欄位順序：SIP URI → 密碼 → WSS URL → 目的 URI → STUN URL（選填），之後才是撥盤與主要操作。
+- 「目的 URI／號碼」與撥盤優先顯示；SIP URI、密碼、WSS URL、STUN URL 收進「連線設定」`<details>`。
+- Desktop 預設展開連線設定；mobile 預設收合。缺必填欄位時會自動展開、標記並聚焦第一個無效欄位。
 - 單一組數字鍵寫入「目的 URI／號碼」欄；「清除」只清空該欄，不動其他欄位。
 - 撥號中／通話中會鎖住所有欄位與撥盤鍵；缺必填欄位時顯示提示，不發送任何 SIP 訊息。
-- 沒有裝飾背景層；表單元素常駐可見。
+- 使用與模式 A 相同的本地聲波背景，但提高遮罩強度；表單面板保持高對比。
+- Mobile 的主要操作固定於底部，頁尾保留足夠空間，避免遮住最後一個欄位。
 - 使用者輸入的帳密不寫入 localStorage、URL、console 或日誌，重新載入即消失。
 
 ### 2.4 `config.js` 欄位
@@ -197,9 +200,10 @@ document.querySelectorAll("button").length;  // 模式 A 應為 2
 - `favicon.ico` 404：頁面沒有 favicon，屬預期。
 - 沒有 `config.js` 時該 script 404，瀏覽器 console 會有一筆載入失敗，之後正常落入模式 B。
 
-### 6.5 已完成驗證紀錄（2026-11-28）
+### 6.5 已完成驗證紀錄（2026-11-28，UI 改版前）
 
-以下每一列都是當日實際執行過的驗收，不是推論。
+以下每一列都是當日實際執行過的驗收，不是推論。其中氣泡、欄位順序與畫面描述屬於改版前版本；
+目前 UI 的驗收結果見 §6.7，語音與全鏈邊界仍沿用本節。
 
 | 驗收 | 執行環境 | 觀察與證據 | 邊界 |
 |---|---|---|---|
@@ -227,6 +231,21 @@ PBX 全鏈證明的是：瀏覽器 REGISTER → INVITE → iptel → FreePBX `[d
 
 此問題列入 §8.1 待解決事項。
 
+### 6.7 UI 改版驗收（2026-11-29）
+
+本次僅改 view layer、視覺資產與文件；REGISTER／INVITE／teardown 與憑證模型未變。使用者已完成實撥測試並回報通話正常；未記錄瀏覽器、SIP 狀態碼或 PBX JSONL，故不宣稱三瀏覽器語音或全鏈已完成。
+
+| 驗收 | 環境 | 結果 |
+|---|---|---|
+| 模式 A DOM | Chrome／Edge／Firefox | `0 input`／`2 buttons`；靜音常駐且 disabled；無水平溢出 |
+| 模式 B DOM | Chrome／Edge／Firefox | `5 input`／`14 buttons`／`5 label`；無水平溢出 |
+| 響應式 | 三瀏覽器 × 320／390／768／1440px | 背景圖載入；mobile 設定收合、CTA fixed；desktop 設定展開、CTA static |
+| 表單復原 | Chrome mobile | 缺少 SIP 設定或目的 URI 時自動展開設定、聚焦欄位並標記 `aria-invalid` |
+| 撥盤 | Chrome mobile | 數字鍵寫入目的欄；清除只清空目的欄，不清除其他設定 |
+| 鍵盤與動效 | Chrome／Firefox | `<summary>` 可用 Enter 切換；reduced-motion 下音條動畫停止 |
+| 頁尾遮擋 | Chrome mobile | 捲至頁尾時最後一個設定說明位於固定 CTA 上方 |
+| 實撥 | 使用者實測 | 回報實際通話正常；瀏覽器、SIP 狀態碼與 PBX 明細未記錄 |
+
 ## 7. 安全與憑證邊界
 
 - 不在 repo、文件、console、localStorage、URL 或日誌中放真實憑證；`config.js` 已 gitignored。
@@ -253,7 +272,8 @@ TURN、修改 `dialname/`／AGI／dialplan／`core.py`。
 - 尚未授權／尚未執行：在 PBX dialplan 的 `Answer()` 與 `Playback(welcome)` 之間加短延遲（例如 `Wait(1)`）。這會動到 PBX dialplan，需另行取得授權。
 - 狀態：**待解決**，不視為已修復。
 
-### 8.2 後續優化：兩模式 UI 渲染
+### 8.2 兩模式 UI 渲染
 
-- 模式 A（兩鍵）與模式 B（完整撥盤）的渲染品質仍需優化；具體項目與驗收標準待定義。
-- 現況：三瀏覽器（Firefox／Edge／Chrome）已完成 DOM 契約與基本截圖比對，模式 A／B 皆一致；此處記錄的是**後續優化**，不是已完成項目。
+- 模式 A 已改為單一通話卡；模式 B 已改為撥號優先、連線設定收合，兩模式共用本地暖色聲波背景。
+- 三瀏覽器的 DOM 契約與 320／390／768／1440px 響應式檢查已完成，結果見 §6.7。
+- 使用者已回報本次 UI 實撥正常；Edge／Firefox 正式語音紀錄與 Chrome 開場語問題仍分開追蹤。

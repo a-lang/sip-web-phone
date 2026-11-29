@@ -1,10 +1,23 @@
 :root {
-  --fg: #181818;
-  --muted: #6a6a6a;
-  --border: #d8d8d8;
-  --surface: #ffffff;
-  --accent: #0071e3;
-  --accent-fg: #ffffff;
+  color-scheme: light;
+  --bg: #f8f5ec;
+  --surface: #fffdf8;
+  --surface-soft: rgba(255, 253, 248, 0.82);
+  --text: #211f1a;
+  --muted: #6f675a;
+  --faint: #a39a8b;
+  --border: #e8dcc6;
+  --accent: #b85a3a;
+  --accent-hover: #9a4a2e;
+  --accent-soft: #f4e2bc;
+  --gold: #d9a441;
+  --success: #3f6b57;
+  --shadow: 0 24px 70px -32px rgba(33, 31, 26, 0.45);
+  --radius-xl: 32px;
+  --radius-lg: 24px;
+  --radius-md: 14px;
+  --font-body: "Plus Jakarta Sans", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-display: Fraunces, "Noto Serif TC", "Songti TC", STSong, Georgia, serif;
 }
 
 * {
@@ -17,120 +30,432 @@ html {
 
 body {
   min-height: 100vh;
+  min-height: 100svh;
   margin: 0;
-  background: var(--surface);
-  color: var(--fg);
-  font-family: Geist, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
   font-size: 16px;
   font-weight: 400;
   line-height: 1.6;
   text-autospace: ideograph-alpha ideograph-numeric;
 }
 
+body::before,
+body::after {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+}
+
+body::before {
+  z-index: 0;
+  background-image: url("/images/voice-background.svg");
+  background-position: center;
+  background-size: cover;
+  opacity: 0.92;
+}
+
+body::after {
+  z-index: 0;
+  background: rgba(248, 245, 236, 0.12);
+}
+
+body.mode-b::before {
+  opacity: 0.58;
+}
+
+body.mode-b::after {
+  background: rgba(248, 245, 236, 0.4);
+}
+
 #app {
   position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  min-height: 100svh;
 }
 
 body.mode-a {
   display: grid;
   place-items: center;
-  padding: 48px 24px;
+  padding: clamp(20px, 4vw, 56px);
 }
 
 body.mode-b {
-  padding: 48px 24px 64px;
+  padding: clamp(20px, 4vw, 56px);
 }
 
 .stage {
   position: relative;
-  z-index: 1;
+  width: 100%;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.brand-mark {
   display: grid;
-  gap: 32px;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 8px 20px -10px rgba(33, 31, 26, 0.65);
 }
 
-body.mode-a .stage {
-  justify-items: center;
-  padding: 48px;
-}
-
-body.mode-b .stage {
-  width: min(100%, 384px);
-  margin: 0 auto;
+.brand-mark::before {
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--accent-soft);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px rgba(244, 226, 188, 0.18);
+  content: "";
 }
 
 .status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
   color: var(--muted);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 0.82rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
-body.mode-a .status {
-  font-size: 16px;
+.status::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+  box-shadow: 0 0 0 4px rgba(163, 154, 139, 0.14);
+  content: "";
 }
 
-.actions {
-  display: grid;
-  justify-items: center;
+.status[data-state="registering"],
+.status[data-state="dialing"] {
+  color: var(--accent);
+}
+
+.status[data-state="registering"]::before,
+.status[data-state="dialing"]::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(184, 90, 58, 0.14);
+}
+
+.status[data-state="inCall"] {
+  color: var(--success);
+}
+
+.status[data-state="inCall"]::before {
+  background: var(--success);
+  box-shadow: 0 0 0 4px rgba(63, 107, 87, 0.14);
+}
+
+.status[data-state="muted"] {
+  color: #946f3c;
+}
+
+.status[data-state="muted"]::before {
+  background: var(--gold);
+  box-shadow: 0 0 0 4px rgba(217, 164, 65, 0.16);
+}
+
+.status[data-state="failed"] {
+  color: var(--accent);
+}
+
+.status[data-state="failed"]::before {
+  background: var(--accent);
+}
+
+button,
+summary {
+  font: inherit;
 }
 
 button {
-  font: inherit;
   cursor: pointer;
 }
 
 button:focus-visible,
-input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+input:focus-visible,
+summary:focus-visible {
+  outline: 3px solid rgba(184, 90, 58, 0.42);
+  outline-offset: 3px;
 }
 
 .primary {
-  min-height: 48px;
-  padding: 0 32px;
+  min-height: 52px;
+  padding: 0 30px;
   border: 0;
-  border-radius: 24px;
-  background: var(--accent);
-  color: var(--accent-fg);
-  font-size: 16px;
-  font-weight: 600;
+  border-radius: 999px;
+  background: var(--text);
+  box-shadow: 0 12px 28px -14px rgba(33, 31, 26, 0.7);
+  color: var(--surface);
+  font-size: 0.98rem;
+  font-weight: 700;
+  transition: background 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 
-/* 模式 A：次要操作平時隱藏，懸停／聚焦該區域才淡入。 */
-body.mode-a .actions {
+.primary:hover:not(:disabled) {
+  background: #2a2117;
+  box-shadow: 0 16px 34px -16px rgba(33, 31, 26, 0.75);
+  transform: translateY(-1px);
+}
+
+.primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.stage[data-state="registering"] .primary,
+.stage[data-state="dialing"] .primary,
+.stage[data-state="inCall"] .primary,
+.stage[data-state="muted"] .primary {
+  background: var(--accent);
+}
+
+.stage[data-state="registering"] .primary:hover,
+.stage[data-state="dialing"] .primary:hover,
+.stage[data-state="inCall"] .primary:hover,
+.stage[data-state="muted"] .primary:hover {
+  background: var(--accent-hover);
+}
+
+/* 模式 A：單一通話卡。 */
+.call-stage {
+  max-width: 700px;
+  margin: 0 auto;
+}
+
+.call-card {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(28px, 5vw, 56px);
+  border: 1px solid rgba(232, 220, 198, 0.88);
+  border-radius: var(--radius-xl);
+  background: var(--surface-soft);
+  box-shadow: var(--shadow);
+  text-align: center;
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  text-align: left;
+}
+
+.call-intro {
+  margin: clamp(38px, 7vw, 64px) 0 18px;
+}
+
+.eyebrow {
+  margin: 0 0 12px;
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.display-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 7vw, 4.7rem);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+}
+
+.lede {
+  max-width: 34rem;
+  margin: 18px auto 0;
+  color: var(--muted);
+  font-size: clamp(0.95rem, 2vw, 1.08rem);
+}
+
+.visualizer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 54px;
+  margin: 14px 0 24px;
+}
+
+.visualizer span {
+  width: 4px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  opacity: 0.28;
+  transform-origin: center;
+}
+
+.visualizer span:nth-child(2),
+.visualizer span:nth-child(6) {
+  height: 20px;
+}
+
+.visualizer span:nth-child(3),
+.visualizer span:nth-child(5) {
+  height: 30px;
+}
+
+.visualizer span:nth-child(4) {
+  height: 40px;
+}
+
+.stage[data-state="registering"] .visualizer span,
+.stage[data-state="dialing"] .visualizer span,
+.stage[data-state="inCall"] .visualizer span,
+.stage[data-state="muted"] .visualizer span {
+  opacity: 0.72;
+  animation: voice-wave 820ms ease-in-out infinite alternate;
+}
+
+.visualizer span:nth-child(2) {
+  animation-delay: -160ms;
+}
+
+.visualizer span:nth-child(3) {
+  animation-delay: -320ms;
+}
+
+.visualizer span:nth-child(4) {
+  animation-delay: -480ms;
+}
+
+.visualizer span:nth-child(5) {
+  animation-delay: -640ms;
+}
+
+.visualizer span:nth-child(6) {
+  animation-delay: -800ms;
+}
+
+.stage[data-state="muted"] .visualizer span {
+  animation-play-state: paused;
+  opacity: 0.32;
+}
+
+.call-card .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.mute {
+  min-height: 48px;
+  padding: 0 24px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.76);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 650;
+  opacity: 1;
+  pointer-events: auto;
+  transition: background 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.mute:hover:not(:disabled) {
+  border-color: #d7c29d;
+  background: var(--surface);
+}
+
+.mute:disabled {
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.mute[aria-pressed="true"] {
+  border-color: #d7c29d;
+  background: var(--accent-soft);
+  color: #6d4724;
+}
+
+/* 模式 B：撥號優先，連線設定漸進展開。 */
+.workspace {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.workspace-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.dialer-column {
+  display: grid;
+  min-width: 0;
   gap: 16px;
 }
 
-body.mode-a .mute {
-  min-height: 40px;
-  padding: 0 24px;
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 14px;
+.panel,
+.connection-details {
+  min-width: 0;
+  border: 1px solid rgba(232, 220, 198, 0.9);
+  border-radius: var(--radius-lg);
+  background: rgba(255, 253, 248, 0.95);
+  box-shadow: 0 20px 60px -34px rgba(33, 31, 26, 0.42);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+}
+
+.dialer-panel {
+  padding: clamp(22px, 3vw, 36px);
+}
+
+.panel-heading {
+  margin-bottom: 24px;
+}
+
+.panel-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 3.4vw, 2.8rem);
   font-weight: 500;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 160ms ease;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
 }
 
-body.mode-a .actions:hover .mute,
-body.mode-a .actions:focus-within .mute,
-body.mode-a .mute:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-/* 模式 B：表單與撥盤常駐可見。 */
-body.mode-b .primary {
-  width: 100%;
-  border-radius: 12px;
+.panel-copy {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
 }
 
 .fields {
   display: grid;
-  gap: 16px;
+  gap: 18px;
 }
 
 .field {
@@ -140,154 +465,283 @@ body.mode-b .primary {
 
 .field label {
   color: var(--muted);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 0.82rem;
+  font-weight: 650;
 }
 
 input {
   width: 100%;
-  min-height: 48px;
-  padding: 0 12px;
+  min-height: 52px;
+  padding: 0 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface);
-  color: var(--fg);
+  color: var(--text);
   font-family: inherit;
   font-size: 16px;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
 input::placeholder {
-  color: var(--muted);
+  color: var(--faint);
+}
+
+input:hover:not(:disabled) {
+  border-color: #d7c29d;
+}
+
+input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(184, 90, 58, 0.1);
+  outline: none;
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(184, 90, 58, 0.12);
 }
 
 input:disabled {
-  background: #fafafa;
+  background: #faf7f0;
   color: var(--muted);
+  cursor: not-allowed;
+}
+
+.dialer-fields input {
+  min-height: 58px;
+  font-size: 1.02rem;
+  font-weight: 550;
 }
 
 .pad {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: 10px;
+  margin-top: 20px;
 }
 
 .key {
-  min-height: 48px;
+  min-height: 54px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 16px;
+  background: #fbf8f1;
+  color: var(--text);
+  font-size: 1.08rem;
+  font-weight: 650;
+  transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.key:hover:not(:disabled) {
+  border-color: #d7c29d;
   background: var(--surface);
-  color: var(--fg);
-  font-size: 16px;
-  font-weight: 500;
+  transform: translateY(-1px);
 }
 
-.key:hover {
-  background: #f5f5f5;
-}
-
-.key:active {
-  background: #ededed;
+.key:active:not(:disabled) {
+  transform: translateY(0);
 }
 
 .key-clear {
   grid-column: 1 / -1;
+  min-height: 44px;
+  border-style: dashed;
+  background: transparent;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 0.84rem;
 }
 
 .key:disabled {
-  background: var(--surface);
-  color: var(--muted);
-  cursor: default;
+  background: #faf7f0;
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.dialer-actions {
+  padding: 10px;
+  border: 1px solid rgba(232, 220, 198, 0.78);
+  border-radius: 20px;
+  background: rgba(255, 253, 248, 0.9);
+  box-shadow: 0 16px 40px -26px rgba(33, 31, 26, 0.5);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.dialer-actions .primary {
+  width: 100%;
+  min-height: 54px;
+  border-radius: 14px;
 }
 
 .error {
   margin: 0;
-  color: var(--fg);
-  font-size: 14px;
+  padding: 12px 14px;
+  border: 1px solid rgba(184, 90, 58, 0.24);
+  border-radius: 12px;
+  background: rgba(243, 217, 207, 0.46);
+  color: #8f432b;
+  font-size: 0.86rem;
 }
 
 .error:empty {
   display: none;
 }
 
-/* 模式 A 裝飾層：中性灰、低透明度、不承接互動、位於內容之下。 */
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
+.connection-details {
   overflow: hidden;
-  pointer-events: none;
 }
 
-.bubble {
-  position: absolute;
-  max-width: 208px;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: #fafafa;
+.connection-details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 28px;
+  list-style: none;
+  color: var(--text);
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.connection-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.connection-details summary::after {
+  width: 9px;
+  height: 9px;
+  margin-right: 4px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  content: "";
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 180ms ease;
+}
+
+.connection-details[open] summary::after {
+  transform: rotate(225deg) translate(-2px, -2px);
+}
+
+.details-content {
+  padding: 0 28px 28px;
+}
+
+.field-note {
+  margin: 20px 0 0;
   color: var(--muted);
-  font-size: 14px;
-  font-weight: 400;
-  opacity: 0;
-  animation: bubble-rise 12s ease-in-out infinite;
+  font-size: 0.78rem;
 }
 
-.bubble-1 {
-  left: 4%;
-  top: 12%;
-  animation-delay: 0s;
-}
-
-.bubble-2 {
-  right: 6%;
-  top: 24%;
-  animation-delay: 3s;
-}
-
-.bubble-3 {
-  left: 8%;
-  bottom: 18%;
-  animation-delay: 6s;
-}
-
-.bubble-4 {
-  right: 10%;
-  bottom: 8%;
-  animation-delay: 9s;
-}
-
-@keyframes bubble-rise {
-  0% {
-    opacity: 0;
-    transform: translateY(8px);
+@keyframes voice-wave {
+  from {
+    transform: scaleY(0.55);
   }
-  15% {
-    opacity: 0.5;
-    transform: translateY(0);
+  to {
+    transform: scaleY(1.25);
   }
-  70% {
-    opacity: 0.5;
-    transform: translateY(-8px);
+}
+
+@media (max-width: 900px) {
+  body.mode-b {
+    padding-bottom: 132px;
   }
-  100% {
-    opacity: 0;
-    transform: translateY(-16px);
+
+  .workspace {
+    max-width: 580px;
+  }
+
+  .workspace-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dialer-actions {
+    position: fixed;
+    right: 16px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 16px;
+    z-index: 20;
+    padding: 10px;
+    border-radius: 18px;
+    background: rgba(255, 253, 248, 0.94);
+    box-shadow: 0 18px 50px -18px rgba(33, 31, 26, 0.5);
+  }
+}
+
+@media (max-width: 600px) {
+  body::before {
+    background-position: 62% center;
+  }
+
+  .call-card {
+    border-radius: 26px;
+  }
+
+  .card-header,
+  .workspace-header {
+    align-items: flex-start;
+  }
+
+  .brand {
+    font-size: 0.9rem;
+  }
+
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+  }
+
+  .status {
+    padding-top: 7px;
+    font-size: 0.76rem;
+  }
+
+  .display-title {
+    font-size: clamp(2.35rem, 12vw, 3.4rem);
+  }
+
+  .dialer-panel {
+    padding: 22px;
+  }
+
+  .connection-details summary {
+    padding: 21px 22px;
+    font-size: 1.22rem;
+  }
+
+  .details-content {
+    padding: 0 22px 22px;
+  }
+
+  .key {
+    min-height: 50px;
+  }
+}
+
+@media (max-width: 370px) {
+  .call-card .actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .call-card .primary,
+  .call-card .mute {
+    width: 100%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bubble {
-    animation: none;
-    opacity: 0.4;
-    transform: none;
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
-}
 
-/* 裝飾氣泡在窄視窗會壓到主內容，直接收掉。 */
-@media (max-width: 720px) {
-  .bubble {
-    display: none;
+  .visualizer span {
+    animation: none !important;
   }
 }

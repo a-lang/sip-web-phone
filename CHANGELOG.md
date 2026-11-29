@@ -2,6 +2,18 @@
 
 本檔記錄對使用者可見的變更，以日期分組（`YYYY-MM-DD`）。
 
+## 2026-11-29
+
+### Added
+
+- 新增本地暖色抽象聲波背景 `web_voice/static/images/voice-background.svg`，兩種模式共用且不依賴外部圖片服務。
+
+### Changed
+
+- 模式 A 改為單一通話卡，移除循環裝飾氣泡；靜音按鈕改為常駐可見，並補上 `aria-pressed` 狀態。
+- 模式 B 改為目的 URI／撥盤優先，連線設定收進 `<details>`；mobile 使用固定主要操作，驗證失敗會自動展開並聚焦無效欄位。
+- 更新暖色 design tokens、響應式布局、reduced-motion 與文件；SIP 通話核心與憑證模型未變更。
+
 ## 2026-11-28
 
 ### Added

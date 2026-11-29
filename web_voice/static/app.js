@@ -8,9 +8,16 @@
 (() => {
   "use strict";
 
-  // 唯一文案來源（DESIGN §8）：所有使用者可見文字都從這裡取。
+  // 唯一文案來源：所有使用者可見文字都從這裡取。
   const TEXT = {
     title: "語音撥號",
+    eyebrow: "WEB PHONE",
+    callReady: "準備通話",
+    callSubtitle: "一通電話，即刻開始。",
+    dialerTitle: "開始一通電話",
+    dialerSubtitle: "輸入目的 URI，或使用下方撥盤。",
+    settingsTitle: "連線設定",
+    privacy: "憑證僅存在於此頁面，重新整理即清除。",
     status: {
       idle: "待命",
       registering: "註冊中",
@@ -24,6 +31,7 @@
       start: "開始撥打",
       hangup: "掛斷",
       mute: "靜音",
+      unmute: "取消靜音",
       clear: "清除",
     },
     fields: {
@@ -45,7 +53,6 @@
       required: "請補齊必填欄位：SIP URI、密碼、WSS URL、目的 URI。",
       callFailed: "撥號失敗，請確認 SIP 設定與網路連線。",
     },
-    bubbles: ["好的，稍後回覆。", "收到，我看一下。", "明天再聊。", "我先確認時間。"],
   };
 
   const MEDIA = { audio: true, video: false };
@@ -72,7 +79,20 @@
   };
 
   const statusLine = () =>
-    el("p", { className: "status", text: TEXT.status.idle, attrs: { role: "status" } });
+    el("p", {
+      className: "status",
+      text: TEXT.status.idle,
+      attrs: { role: "status", "aria-live": "polite", "data-state": "idle" },
+    });
+
+  const brand = () => {
+    const node = el("div", { className: "brand" });
+    node.append(
+      el("span", { className: "brand-mark", attrs: { "aria-hidden": "true" } }),
+      el("span", { text: TEXT.title }),
+    );
+    return node;
+  };
 
   const remoteAudio = () =>
     el("audio", { attrs: { hidden: "", autoplay: "", playsinline: "" } });
@@ -84,7 +104,16 @@
   };
 
   // 兩模式共用的通話核心：REGISTER → INVITE → 遠端音訊 → 靜音 → 掛斷 → teardown。
-  const createPhone = ({ statusEl, primaryEl, muteEl, errorEl, audioEl, getConfig, onActiveChange }) => {
+  const createPhone = ({
+    statusEl,
+    primaryEl,
+    muteEl,
+    errorEl,
+    audioEl,
+    getConfig,
+    onActiveChange,
+    onStateChange,
+  }) => {
     let ua = null;
     let session = null;
     let remoteStream = null;
@@ -97,6 +126,8 @@
 
     const setStatus = (key) => {
       statusEl.textContent = TEXT.status[key];
+      statusEl.dataset.state = key;
+      if (onStateChange) onStateChange(key);
     };
 
     const setError = (key) => {
@@ -107,7 +138,11 @@
       active = false;
       primaryEl.textContent = TEXT.action.start;
       primaryEl.disabled = false;
-      if (muteEl) muteEl.disabled = true;
+      if (muteEl) {
+        muteEl.disabled = true;
+        muteEl.textContent = TEXT.action.mute;
+        muteEl.setAttribute("aria-pressed", "false");
+      }
       if (onActiveChange) onActiveChange(false);
     };
 
@@ -310,10 +345,14 @@
         if (muted) {
           session.unmute({ audio: true });
           muted = false;
+          muteEl.textContent = TEXT.action.mute;
+          muteEl.setAttribute("aria-pressed", "false");
           setStatus("inCall");
         } else {
           session.mute({ audio: true });
           muted = true;
+          muteEl.textContent = TEXT.action.unmute;
+          muteEl.setAttribute("aria-pressed", "true");
           setStatus("muted");
         }
       });
@@ -324,13 +363,24 @@
     document.body.classList.add("mode-a");
     const app = document.getElementById("app");
 
-    const backdrop = el("div", { className: "backdrop", attrs: { "aria-hidden": "true" } });
-    TEXT.bubbles.forEach((text, index) => {
-      backdrop.append(el("div", { className: `bubble bubble-${index + 1}`, text }));
+    const stage = el("main", {
+      className: "stage call-stage",
+      attrs: { "aria-labelledby": "mode-a-title", "data-state": "idle" },
     });
-
-    const stage = el("main", { className: "stage" });
+    const card = el("section", { className: "call-card" });
+    const header = el("header", { className: "card-header" });
     const statusEl = statusLine();
+    header.append(brand(), statusEl);
+
+    const intro = el("div", { className: "call-intro" });
+    intro.append(
+      el("p", { className: "eyebrow", text: TEXT.eyebrow }),
+      el("h1", { className: "display-title", text: TEXT.callReady, attrs: { id: "mode-a-title" } }),
+      el("p", { className: "lede", text: TEXT.callSubtitle }),
+    );
+
+    const visualizer = el("div", { className: "visualizer", attrs: { "aria-hidden": "true" } });
+    for (let index = 0; index < 7; index += 1) visualizer.append(el("span"));
 
     const actions = el("div", { className: "actions" });
     const primaryEl = el("button", {
@@ -341,14 +391,15 @@
     const muteEl = el("button", {
       className: "mute",
       text: TEXT.action.mute,
-      attrs: { type: "button" },
+      attrs: { type: "button", "aria-pressed": "false" },
     });
     muteEl.disabled = true;
     actions.append(primaryEl, muteEl);
 
     const audioEl = remoteAudio();
-    stage.append(statusEl, actions, audioEl);
-    app.append(backdrop, stage);
+    card.append(header, intro, visualizer, actions, audioEl);
+    stage.append(card);
+    app.append(stage);
 
     createPhone({
       statusEl,
@@ -356,6 +407,9 @@
       muteEl,
       audioEl,
       getConfig: () => config,
+      onStateChange: (state) => {
+        stage.dataset.state = state;
+      },
     });
   };
 
@@ -363,13 +417,29 @@
     document.body.classList.add("mode-b");
     const app = document.getElementById("app");
 
-    const stage = el("main", { className: "stage" });
+    const stage = el("main", {
+      className: "stage workspace",
+      attrs: { "aria-labelledby": "mode-b-title", "data-state": "idle" },
+    });
+    const header = el("header", { className: "workspace-header" });
     const statusEl = statusLine();
-    const errorEl = el("p", { className: "error", attrs: { role: "alert" } });
+    header.append(brand(), statusEl);
 
-    const fields = el("div", { className: "fields" });
+    const layout = el("div", { className: "workspace-grid" });
+    const dialerColumn = el("div", { className: "dialer-column" });
+    const dialerPanel = el("section", {
+      className: "panel dialer-panel",
+      attrs: { "aria-labelledby": "mode-b-title" },
+    });
+    const panelHeading = el("div", { className: "panel-heading" });
+    panelHeading.append(
+      el("p", { className: "eyebrow", text: TEXT.eyebrow }),
+      el("h1", { className: "panel-title", text: TEXT.dialerTitle, attrs: { id: "mode-b-title" } }),
+      el("p", { className: "panel-copy", text: TEXT.dialerSubtitle }),
+    );
+
     const inputs = {};
-    const addField = (key) => {
+    const addField = (key, parent) => {
       const id = `field-${key}`;
       const attrs = {
         id,
@@ -380,12 +450,15 @@
       };
       if (TEXT.hints[key]) attrs.placeholder = TEXT.hints[key];
       const input = el("input", { attrs });
+      input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
       const field = el("div", { className: "field" });
       field.append(el("label", { text: TEXT.fields[key], attrs: { for: id } }), input);
-      fields.append(field);
+      parent.append(field);
       inputs[key] = input;
     };
-    ["sipUri", "password", "wssUrl", "destination", "stunUrl"].forEach(addField);
+
+    const dialerFields = el("div", { className: "fields dialer-fields" });
+    addField("destination", dialerFields);
 
     // 撥盤只有一組數字鍵，寫進目的欄；清除鍵只清空目的欄。
     const pad = el("div", { className: "pad" });
@@ -406,17 +479,32 @@
       inputs.destination.value = "";
     });
     pad.append(clearButton);
+    dialerPanel.append(panelHeading, dialerFields, pad);
 
-    const actions = el("div", { className: "actions" });
+    const errorEl = el("p", { className: "error", attrs: { role: "alert" } });
+    const actions = el("div", { className: "actions dialer-actions" });
     const primaryEl = el("button", {
       className: "primary",
       text: TEXT.action.start,
       attrs: { type: "button" },
     });
     actions.append(primaryEl);
+    dialerColumn.append(dialerPanel, errorEl, actions);
 
+    const detailsAttrs = window.matchMedia("(min-width: 901px)").matches ? { open: "" } : {};
+    const details = el("details", { className: "connection-details", attrs: detailsAttrs });
+    const detailsContent = el("div", { className: "details-content" });
+    const settingsFields = el("div", { className: "fields" });
+    ["sipUri", "password", "wssUrl", "stunUrl"].forEach((key) => addField(key, settingsFields));
+    detailsContent.append(
+      settingsFields,
+      el("p", { className: "field-note", text: TEXT.privacy }),
+    );
+    details.append(el("summary", { text: TEXT.settingsTitle }), detailsContent);
+
+    layout.append(dialerColumn, details);
     const audioEl = remoteAudio();
-    stage.append(statusEl, errorEl, fields, pad, actions, audioEl);
+    stage.append(header, layout, audioEl);
     app.append(stage);
 
     const lockables = [...Object.values(inputs), ...padButtons, clearButton];
@@ -429,8 +517,15 @@
         destination: read("destination"),
         stunUrl: read("stunUrl"),
       };
-      const complete = REQUIRED_KEYS.every((key) => config[key].trim() !== "");
-      return complete ? config : null;
+      const missing = REQUIRED_KEYS.find((key) => config[key].trim() === "");
+      if (missing) {
+        Object.values(inputs).forEach((input) => input.removeAttribute("aria-invalid"));
+        details.open = true;
+        inputs[missing].setAttribute("aria-invalid", "true");
+        inputs[missing].focus();
+        return null;
+      }
+      return config;
     };
 
     createPhone({
@@ -443,6 +538,9 @@
         lockables.forEach((node) => {
           node.disabled = busy;
         });
+      },
+      onStateChange: (state) => {
+        stage.dataset.state = state;
       },
     });
   };

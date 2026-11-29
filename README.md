@@ -39,7 +39,7 @@ cp web_voice/static/config.js.example web_voice/static/config.js
 
 | `config.js` | 模式 | 畫面 |
 |---|---|---|
-| 存在 | 兩鍵 | 0 input／2 buttons（開始撥打、掛斷），憑證來自 `config.js` |
+| 存在 | 兩鍵 | 0 input／2 buttons（開始／掛斷＋靜音），憑證來自 `config.js` |
 | 不存在 | 完整撥盤 | 撥盤、號碼輸入、SIP URI／密碼／WSS／目的 URI（自備 SIP 帳密） |
 
 ## 部署注意

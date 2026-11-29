@@ -6,6 +6,7 @@ out/
 # 憑證（本機提供，絕不進版控）
 .env
 web_voice/static/config.js
+web_voice/static/config.js.iptel
 
 # 計畫與交接文件（本機工作檔，不入版控）
 .plan/
