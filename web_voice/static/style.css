@@ -5,10 +5,19 @@
   --surface-soft: rgba(255, 253, 248, 0.82);
   --text: #211f1a;
   --muted: #6f675a;
+  /* Subdued text still meets 4.5:1: placeholder and idle meta. */
+  --subtle: #786e5f;
+  /* Decorative only (dots, disabled text); never the sole cue for enabled text. */
   --faint: #a39a8b;
   --border: #e8dcc6;
+  /* Interactive boundary needs 3:1 against the control surface. */
+  --control-border: #9a8b72;
   --accent: #b85a3a;
   --accent-hover: #9a4a2e;
+  /* Small accent text needs 4.5:1; --accent stays for fills and focus rings. */
+  --accent-text: #a34c30;
+  --gold-text: #8a6535;
+  --disabled-bg: #7c7365;
   --accent-soft: #f4e2bc;
   --gold: #d9a441;
   --success: #3f6b57;
@@ -153,7 +162,7 @@ body.mode-b {
 
 .status[data-phase="registering"],
 .status[data-phase="dialing"] {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .status[data-phase="registering"]::before,
@@ -172,7 +181,7 @@ body.mode-b {
 }
 
 .status[data-phase="inCall"][data-muted="true"] {
-  color: #946f3c;
+  color: var(--gold-text);
 }
 
 .status[data-phase="inCall"][data-muted="true"]::before {
@@ -181,7 +190,7 @@ body.mode-b {
 }
 
 .status[data-phase="failed"] {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .status[data-phase="failed"]::before {
@@ -200,8 +209,13 @@ button {
 button:focus-visible,
 input:focus-visible,
 summary:focus-visible {
-  outline: 3px solid rgba(184, 90, 58, 0.42);
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
+}
+
+/* The settings panel clips its content; keep the ring inside rather than lose it. */
+.connection-details summary:focus-visible {
+  outline-offset: -4px;
 }
 
 .primary {
@@ -227,10 +241,19 @@ summary:focus-visible {
   transform: translateY(0);
 }
 
+/* Insecure context and ended states disable the primary; must not look enabled. */
+.primary:disabled {
+  background: var(--disabled-bg);
+  box-shadow: none;
+  color: var(--surface);
+  cursor: not-allowed;
+  transform: none;
+}
+
 .stage[data-phase="registering"] .primary,
 .stage[data-phase="dialing"] .primary,
 .stage[data-phase="inCall"] .primary {
-  background: var(--accent);
+  background: var(--accent-text);
 }
 
 .stage[data-phase="registering"] .primary:hover,
@@ -281,7 +304,7 @@ summary:focus-visible {
 
 .eyebrow {
   margin: 0 0 12px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 0.72rem;
   font-weight: 750;
   letter-spacing: 0.2em;
@@ -379,7 +402,7 @@ summary:focus-visible {
 .mute {
   min-height: 48px;
   padding: 0 24px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 999px;
   background: rgba(255, 253, 248, 0.76);
   color: var(--text);
@@ -391,17 +414,19 @@ summary:focus-visible {
 }
 
 .mute:hover:not(:disabled) {
-  border-color: #d7c29d;
+  border-color: var(--accent-text);
   background: var(--surface);
 }
 
 .mute:disabled {
+  border-style: dashed;
+  background: #f5f1e8;
   color: var(--faint);
   cursor: not-allowed;
 }
 
 .mute[aria-pressed="true"] {
-  border-color: #d7c29d;
+  border-color: var(--gold-text);
   background: var(--accent-soft);
   color: #6d4724;
 }
@@ -423,12 +448,12 @@ summary:focus-visible {
 
 /* Idle 維持 compact；通話階段提高目的地與計時的對比。 */
 .workspace > .call-dock[data-phase="idle"] .timer {
-  color: var(--faint);
+  color: var(--subtle);
   font-weight: 600;
 }
 
 .workspace > .call-dock[data-phase="idle"] .destination {
-  color: var(--faint);
+  color: var(--subtle);
 }
 
 .workspace > .call-dock:not([data-phase="idle"]) .timer {
@@ -519,7 +544,7 @@ input {
   width: 100%;
   min-height: 52px;
   padding: 0 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
@@ -529,26 +554,28 @@ input {
 }
 
 input::placeholder {
-  color: var(--faint);
+  color: var(--subtle);
+  opacity: 1;
 }
 
 input:hover:not(:disabled) {
-  border-color: #d7c29d;
+  border-color: var(--accent-text);
 }
 
 input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 4px rgba(184, 90, 58, 0.1);
-  outline: none;
+  box-shadow: 0 0 0 4px rgba(184, 90, 58, 0.18);
 }
 
 input[aria-invalid="true"] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 4px rgba(184, 90, 58, 0.12);
+  border-color: var(--accent-text);
+  box-shadow: 0 0 0 4px rgba(184, 90, 58, 0.18);
 }
 
 input:disabled {
-  background: #faf7f0;
+  border-color: #c9bda8;
+  border-style: dashed;
+  background: #f5f1e8;
   color: var(--muted);
   cursor: not-allowed;
 }
@@ -568,7 +595,7 @@ input:disabled {
 
 .key {
   min-height: 54px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 16px;
   background: #fbf8f1;
   color: var(--text);
@@ -578,7 +605,7 @@ input:disabled {
 }
 
 .key:hover:not(:disabled) {
-  border-color: #d7c29d;
+  border-color: var(--accent-text);
   background: var(--surface);
   transform: translateY(-1px);
 }
@@ -604,7 +631,9 @@ input:disabled {
 }
 
 .key:disabled {
-  background: #faf7f0;
+  border-color: #c9bda8;
+  border-style: dashed;
+  background: #f5f1e8;
   color: var(--faint);
   cursor: not-allowed;
 }
@@ -803,7 +832,9 @@ input:disabled {
   *::after {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
   }
 }

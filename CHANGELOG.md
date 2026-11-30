@@ -2,18 +2,41 @@
 
 本檔記錄對使用者可見的變更，以日期分組（`YYYY-MM-DD`）。
 
+## 2026-11-30
+
+### Added
+
+- AC-13 六通 live 複測（Chrome／Edge／Firefox × A／B）與獨立驗收 PASS；`welcome.wav` 開場語排除，列入 Phase 3。
+- Phase 3：已授權必要時修改 PBX dialplan，在 `Answer()` 與 `Playback(welcome)` 之間加入 `Wait(1)`；驗收 Chrome／Edge 各至少三通、Firefox 不回歸。
+
+### Changed
+
+- AC-13 契約更新：六通 live 只記成功／失敗與功能結果，不要求狀態碼、通話耗時、PBX JSONL 或 PBX 全鏈；`welcome.wav` 不列入本輪。
+- 模式 B 目的地新增裸號碼契約（2026-11-30）：完整 SIP URI 原樣使用；0–9（可有開頭 `+`）裸號碼以 SIP 帳號 URI 的 host（含 port）補成 `sip:<號碼>@<host>`，不猜 WSS host、不新增 domain 欄位；其他格式為 `invalidDestination`。此變更的獨立驗收為 mock（`.plan/acceptance/bare-number-dial.md`）；六通 live 複測與獨立驗收已 PASS。
+
 ## 2026-11-29
 
 ### Added
 
+- P2 acceptance 截圖矩陣：52 張（Chromium 28、Edge 12、Firefox 12）＋ `manifest.tsv`，涵蓋 A／B × desktop／mobile × idle／registering／dialing／inCall／muted／failed 與 B settings 開合。檔案在 `.plan/`（本機工作檔，不入版控）。
+- 實機回歸 checklist `.plan/acceptance/real-call-checklist.md`：六通（Chrome／Edge／Firefox × A／B）簡化勾選清單，只記 REGISTER、INVITE、雙向語音、靜音／取消靜音、BYE／UI 歸位與本通判定；不需要狀態碼、PBX JSONL 或通話耗時。2026-11-30 複測與獨立驗收 PASS。
 - 新增本地暖色抽象聲波背景 `web_voice/static/images/voice-background.svg`，兩種模式共用且不依賴外部圖片服務。
 
 ### Changed
 
+- a11y 硬化：新增 `--subtle`／`--control-border`／`--accent-text`／`--gold-text`／`--disabled-bg` token；placeholder 與小字 accent 達 4.5:1，focus ring 改 3px 實線，disabled 元件補虛線邊框與 `cursor: not-allowed`，reduced-motion 補 delay 0。
+- 文件更新：`docs/web-phone.md` 補模式 A `0 input／2 button／1 audio`、動態 H1／timer／單一 dock；模式 B `5 input／16 button／5 label／1 details`、退格與游標編輯、SIP／WSS 驗證、目的地摘要、desktop sticky call bar、mobile fixed dock 與 `visualViewport`；新增錯誤分類、aria／focus 契約、對比與 axe 結果。
+- `README.md` 更新雙模式畫面摘要（退格、靜音、timer、active call dock）。
 - 模式 A 改為單一通話卡，移除循環裝飾氣泡；靜音按鈕改為常駐可見，並補上 `aria-pressed` 狀態。
 - 模式 B 改為目的 URI／撥盤優先，連線設定收進 `<details>`；mobile 使用固定主要操作，驗證失敗會自動展開並聚焦無效欄位。
 - 模式 B 主要操作旁新增常駐「靜音／取消靜音」切換按鈕，沿用通話核心的靜音狀態與 `aria-pressed`。
 - 更新暖色 design tokens、響應式布局、reduced-motion 與文件；SIP 通話核心與憑證模型未變更。
+
+### Not done
+
+- 真實六通語音回歸（Chrome／Edge／Firefox × A／B）2026-11-30 複測與獨立驗收 PASS；`welcome.wav` 開場語列入 Phase 3。截圖中的 inCall／muted 仍是 in-memory JsSIP mock，不是語音證據。
+- 外網 VPS＋nginx＋Cloudflare 部署尚未執行，公網仍不可宣稱可用。
+- Chrome／Edge 開場語 `welcome.wav` 問題列入 Phase 3（Firefox 無此問題）。
 
 ## 2026-11-28
 

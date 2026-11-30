@@ -63,7 +63,7 @@
       sipUri: "sip:user@example.org",
       password: "",
       wssUrl: "wss://sip.example.org:8081",
-      destination: "sip:echo@example.org",
+      destination: "sip:echo@example.org 或 710",
       stunUrl: "stun:stun.example.org:3478",
     },
     pad: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"],
@@ -75,7 +75,7 @@
       invalidWssUrl:
         "WSS URL 格式無效：需為 wss:// 開頭的完整網址。請修正 WSS URL 後再試一次。",
       invalidDestination:
-        "目的 URI 無效：需為完整 SIP URI（例如 sip:user@example.org），不支援裸號碼、省略域名或空白。請修正後再試一次。",
+        "目的 URI 無效：請輸入完整 SIP URI（例如 sip:user@example.org），或 0–9 組成的號碼（可有開頭 +，例如 710、+886912345678）。不可含空白或其他符號。請修正後再試一次。",
       authFailed:
         "註冊認證失敗：伺服器拒絕了帳號或密碼。請確認 SIP URI 與密碼後再試一次。",
       registerNetworkFailed:
@@ -129,12 +129,28 @@
   };
 
   // SIP URI 只做形狀檢查：scheme、非空 user、非空 host，且不含空白。
-  // 裸號碼與省略 domain 一律視為無效，不自動補 scheme 或猜 WSS host。
+  // 完整 SIP URI 原樣使用；裸號碼另外以 SIP 帳號的 host 補成 sip URI。
   const SIP_URI_PATTERN = /^(sips?):([^@\s]+)@([^\s@]+)$/i;
+  const BARE_NUMBER_PATTERN = /^\+?[0-9]+$/;
 
   const isValidSipUri = (value) => SIP_URI_PATTERN.test(value);
 
-  const isValidDestination = isValidSipUri;
+  // 帳號 URI 已通過 isValidSipUri，取 @ 之後全部作為 host（含 port）。
+  const sipAccountHost = (sipUri) => {
+    const at = sipUri.indexOf("@");
+    return at === -1 ? "" : sipUri.slice(at + 1);
+  };
+
+  // 完整 SIP URI 原樣返回；裸號碼（0–9，可有開頭 +）補上帳號 host 後仍需符合 SIP URI 形狀。
+  // 其他輸入回 null，由 getConfig 顯示 invalidDestination 並在建立 UA 前擋下。
+  const resolveDestination = (value, sipUri) => {
+    if (isValidSipUri(value)) return value;
+    if (!BARE_NUMBER_PATTERN.test(value)) return null;
+    const host = sipAccountHost(sipUri);
+    if (!host) return null;
+    const resolved = `sip:${value}@${host}`;
+    return isValidSipUri(resolved) ? resolved : null;
+  };
 
   const isValidWssUrl = (value) => {
     try {
@@ -941,10 +957,12 @@
         errors.show("invalidWssUrl", inputs.wssUrl);
         return null;
       }
-      if (!isValidDestination(config.destination)) {
+      const destination = resolveDestination(config.destination, config.sipUri);
+      if (!destination) {
         errors.show("invalidDestination", inputs.destination);
         return null;
       }
+      config.destination = destination;
       errors.clear();
       return config;
     };

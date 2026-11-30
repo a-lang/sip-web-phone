@@ -1,6 +1,6 @@
 # Web SIP Phone 使用與部署說明
 
-> 狀態日期：2026-11-29。本文件描述**目前 repo 的實際行為**，並明確標示哪些工作尚未執行。
+> 狀態日期：2026-11-30（UI 驗收段落為 2026-11-29 的結果）。本文件描述**目前 repo 的實際行為**，並明確標示哪些工作尚未執行。
 > 介面實作以現行 `app.js`／`style.css` 為準；變更記錄見 [`CHANGELOG.md`](../CHANGELOG.md)。
 
 ## 1. 定位與現況
@@ -22,10 +22,12 @@
 | UI 設計文件 | `DESIGN.md` 已移除；現行介面以程式碼與本文件為準 |
 | 步驟 3：前端雙模式（runtime 偵測、動態渲染） | 已完成 |
 | 步驟 4：本機／外網部署 | **只有本機可跑**；外網 VPS＋nginx＋Cloudflare **尚未實際部署** |
-| 步驟 6：三瀏覽器各 1 通＋PBX 全鏈重驗 | **Chrome 的 echo 對照與 PBX 全鏈（route→710）已完成並有 JSONL 足跡；Edge／Firefox 的語音通話尚未執行；三瀏覽器渲染驗收已完成** |
+| 步驟 6：三瀏覽器各 1 通＋PBX 全鏈重驗（歷史） | **2026-11-28 的歷史紀錄**：Chrome 的 echo 對照與 PBX 全鏈（route→710）已完成並有 JSONL 足跡；當時 Edge／Firefox 語音通話未執行。此列**不是本輪 AC-13 的必要條件**。 |
+| UI 改善 P0／P1／P2（狀態、控制、a11y、截圖矩陣） | P0／P1／P2-1 已通過獨立驗收；P2-2 完成 52 張截圖矩陣與文件；**六通實機語音（AC-13）複測與獨立驗收 PASS；welcome.wav 開場語列入 Phase 3** |
 
-因此：**新架構的本機語音流程已驗證，但外網尚未上線；Edge／Firefox 語音通話未做。**
-不要用 PoC 的舊結論宣稱外網或三瀏覽器語音已通過端到端驗收；證據邊界見 §6.5。
+因此：**新架構的本機語音流程已驗證，但外網尚未上線；三瀏覽器六通 live 複測與獨立驗收已全 PASS。**
+不要用 PoC 的舊結論宣稱外網或三瀏覽器語音已通過端到端驗收；證據邊界見 §6.5 與 §6.7。
+UI 截圖與跨瀏覽器渲染只證明畫面與 DOM，不證明任何一通真實語音。
 
 ## 2. 兩種模式
 
@@ -34,7 +36,7 @@
 
 | 條件 | 模式 | 行為 |
 |---|---|---|
-| `config.js` 存在且必填欄位完整 | **A：兩鍵** | `0 input`／`2 buttons`（開始撥打／掛斷＋靜音）；憑證來自 `config.js` |
+| `config.js` 存在且必填欄位完整 | **A：兩鍵** | `0 input`／`2 buttons`／`1 audio`；單一 dock、動態 H1、通話計時；憑證來自 `config.js` |
 | `config.js` 不存在或欄位不全 | **B：完整** | 撥盤、號碼輸入、SIP URI／密碼／WSS／目的 URI／STUN；使用者自備任意 SIP 帳密 |
 
 ### 2.1 判定細節
@@ -46,22 +48,45 @@
 
 ### 2.2 模式 A（僅本機／內網）
 
-- 主按鈕是同一個 `<button>`：待命時「開始撥打」，註冊中／撥號中／通話中為「掛斷」；第二個按鈕是「靜音」。
-- 顯示粗粒度狀態詞（待命／註冊中／撥號中／通話中／靜音中／已結束／失敗），不顯示號碼、SIP URI、帳號或伺服器位址。
-- 遠端音訊由一個無 `controls` 的 `<audio>` 承載，不計為控制項。
-- 使用單一通話卡與本地暖色聲波背景；背景不承接點擊或焦點，`prefers-reduced-motion` 下保持靜態。
-- 靜音按鈕常駐可見，未連通時 disabled；通話中可切換「靜音／取消靜音」並以 `aria-pressed` 表達狀態。
+- DOM 契約：`0 input`／`2 buttons`／`1 audio`；audio 無 `controls`，不計為控制項。
+- 單一通話卡（desktop 最寬 560px）＋**單一 dock**；dock 內含狀態、目的地摘要、計時、主按鈕與靜音，
+  只有這一組 DOM，不會為了 sticky 複製按鈕。desktop dock 在卡片下方（static）；
+  ≤900px 改為 fixed 底部，左右 16px、bottom 12px 並保留 safe-area。
+- H1 隨 phase 改變：待命「準備通話」、註冊「正在註冊」、撥號「正在撥打」、通話「通話中」、
+  結束「通話已結束」、失敗「通話失敗」。
+- 目的地只顯示「目的地已設定」，不顯示號碼、SIP URI、帳號或伺服器位址。
+- 通話計時是 `role="timer"`、`aria-live="off"`；`confirmed` 後從 `00:00` 起算，muted 期間持續，
+  teardown／retry 歸零，idle 顯示 `--:--`。
+- 主按鈕是同一個 `<button>`：待命時「開始撥打」，註冊中／撥號中／通話中為「掛斷」。
+- 靜音按鈕常駐可見，未通話時 disabled；通話中可切換「靜音／取消靜音」並以 `aria-pressed` 表達狀態。
+- 非安全來源（例如 LAN `http://`）載入即 preflight：primary disabled、顯示 `insecureContext` 錯誤，
+  不建立 UA、不呼叫 `getUserMedia`；這個檢查在 `start()` 內也再擋一次。
+- 使用本地暖色聲波背景；背景不承接點擊或焦點，`prefers-reduced-motion` 下保持靜態。
 - 憑證只存在 closure 內；建立任何 JsSIP 物件前先呼叫 `JsSIP.debug.disable()`。
 
 ### 2.3 模式 B（公網固定此模式）
 
+- DOM 契約：`5 input`／`16 buttons`／`5 label`／`1 details`／`1 audio`。
+  buttons = 12 個撥盤鍵＋退格＋清除＋primary＋mute；所有 `label[for]` 都指向存在的 input。
 - 「目的 URI／號碼」與撥盤優先顯示；SIP URI、密碼、WSS URL、STUN URL 收進「連線設定」`<details>`。
-- Desktop 預設展開連線設定；mobile 預設收合。缺必填欄位時會自動展開、標記並聚焦第一個無效欄位。
-- 單一組數字鍵寫入「目的 URI／號碼」欄；「清除」只清空該欄，不動其他欄位。
-- 撥號中／通話中會鎖住所有欄位與撥盤鍵；缺必填欄位時顯示提示，不發送任何 SIP 訊息。
-- 主要操作旁常駐顯示「靜音」按鈕：待命、註冊中、撥號中為 disabled，通話中可切換「靜音／取消靜音」並以 `aria-pressed` 表達狀態。
+- Desktop（≥901px）預設展開連線設定；mobile 預設收合。缺必填欄位時會自動展開、標記並聚焦第一個無效欄位。
+- 撥盤與**退格**都只編輯目的欄，且以 `setRangeText` 在目前游標插入；有選取時取代選取。
+  退格刪除游標前一字元，游標在開頭或空值時不動作；「清除」只清空該欄，不動其他 4 個設定欄。
+- 目的地接受完整 SIP URI（`sip:`／`sips:`，原樣送去 INVITE），或 0–9 組成、可有開頭 `+` 的裸號碼。
+  裸號碼以 SIP 帳號 URI 的 `@` 後 host（含 port）補成 `sip:<號碼>@<host>`：例如帳號
+  `sip:alice@pbx.example.com` 加 `710` → `sip:710@pbx.example.com`；帳號含 port
+  `sip:alice@pbx.example.com:5061` 加 `710` → `sip:710@pbx.example.com:5061`。補寫一律使用 `sip:` scheme，
+  **不猜 WSS host、不新增目的 domain 欄位**；其他格式（缺 scheme、空白、符號、display name 等）為 `invalidDestination`。
+- Submit 前依序驗證必填欄位、SIP URI（`sip:`／`sips:`＋非空帳號與主機、無空白）、WSS URL（`wss://`＋hostname），
+  最後解析目的地；失敗時聚焦對應欄位並以 `aria-invalid`＋`aria-describedby` 說明原因與下一步。
+  目的地欄保留使用者原輸入，只有送往 `UA.call()` 的值是補寫後的 SIP URI。
+- Dock 是單一 active call bar：desktop `position: sticky; top: 16px`（workspace 最寬 1080px），
+  mobile 改為 fixed 底部；通話中 dock 顯示狀態、目的摘要、計時、掛斷與靜音。
+- 目的摘要只鏡射目的欄 trim 後的值；dock 不顯示密碼、WSS URL 或 SIP URI。
+- `visualViewport` 的 resize／scroll 會換算軟鍵盤 offset（`--dock-keyboard-offset`），
+  把 fixed dock 抬到鍵盤上方並將聚焦欄位捲到 dock 之上；不支援時退回 CSS safe-area。
+- 撥號中／通話中會鎖住 5 個欄位、12 個撥盤鍵、退格與清除（共 19 個控制項）；mute 與 primary 仍可用。
 - 使用與模式 A 相同的本地聲波背景，但提高遮罩強度；表單面板保持高對比。
-- Mobile 的主要操作固定於底部，頁尾保留足夠空間，避免遮住最後一個欄位。
 - 使用者輸入的帳密不寫入 localStorage、URL、console 或日誌，重新載入即消失。
 
 ### 2.4 `config.js` 欄位
@@ -73,7 +98,7 @@
 | `sipUri` | 是 | 例如 `sip:user@example.org` |
 | `password` | 是 | SIP 密碼，人工填入，不入版控 |
 | `wssUrl` | 是 | 例如 `wss://sip.example.org:8081` |
-| `destination` | 是 | 目的 URI，例如 `sip:echo@example.org` |
+| `destination` | 是 | 目的 URI，例如 `sip:echo@example.org`；模式 A 直接使用，不經模式 B 的裸號碼補寫 |
 | `stunUrl` | 否 | 例如 `stun:stun.example.org:3478`；有值時作為 `iceServers` |
 
 > 上表全部是假值範例。文件中不得出現真實帳號、密碼、號碼或姓名。
@@ -109,7 +134,8 @@ cp web_voice/static/config.js.example web_voice/static/config.js
 以 `http://192.168.x.x:8765/` 開啟時：
 
 - 非安全上下文（secure context），瀏覽器拒絕 `getUserMedia`，**無法通話**。
-- 頁面仍可載入，模式判定與表單可正常顯示，僅供非通話檢視。
+- 頁面仍可載入；A／B 載入即 preflight：primary disabled、顯示 `insecureContext` 錯誤，
+  且不建立 UA、不呼叫 `getUserMedia`，僅供非通話檢視。
 - 可通話的來源只有 `127.0.0.1`／`localhost`（安全上下文）或 HTTPS 來源。
 - 本計畫**不提供**為此加 HTTPS／SSH tunnel 的解法；這是瀏覽器安全模型的硬限制，無法用程式繞過。
 
@@ -168,58 +194,75 @@ cp web_voice/static/config.js.example web_voice/static/config.js
 
 聽到聲音、或 SIP 回 200 OK，只證明媒體協商成功，**不證明**語音流程被觸發。
 要查 PBX 的 `out/calls/YYYYMMDD.jsonl`，確認該通有 AGI／`decide()` 的足跡
-（例如姓名→分機的路由結果）。沒有 JSONL 足跡，就只能說「SIP 通了」，不能說全鏈成功。
+（例如姓名→分機的路由結果）。沒有 JSONL 足跡，只能說「SIP 通了」，不能說全鏈成功。
+
+本節與 §6.5 的 PBX 全鏈／JSONL 是 2026-11-28 的**歷史證據**，只證明當時 Chrome 的完整路徑；
+**不是本輪 AC-13 的必要條件**。現行 AC-13 只要求 §6.3 的六通 live 簡化清單，
+不要求 JSONL、通話耗時或 PBX 全鏈。
 
 ## 6. 查核方式
 
-### 6.1 DOM 契約（模式 A）
+### 6.1 DOM 契約
 
 必須用**真實瀏覽器執行 JS 後**查核，例如在 DevTools console：
 
 ```js
-document.querySelectorAll("input").length;   // 模式 A 應為 0
-document.querySelectorAll("button").length;  // 模式 A 應為 2
+document.querySelectorAll("input").length;   // 模式 A 應為 0；模式 B 應為 5
+document.querySelectorAll("button").length;  // 模式 A 應為 2；模式 B 應為 16
 ```
 
+- 模式 A：`0 input`／`2 buttons`／`1 audio`（無 `controls`），且 `.call-dock` 恰好 1 個。
+- 模式 B：`5 input`／`16 buttons`／`5 label`／`1 details`／`1 audio`；全頁 16 個 button 中，
+  dock 只佔 primary 與 mute 兩個，其餘是 12 個撥盤鍵＋退格＋清除。
 - 不得用靜態 HTML 解析：`index.html` 只是 shell，任何模式在靜態檔裡都是 0 個 input、0 個 button，
   會得到假綠。
-- 模式 B 沒有 `0 input／2 buttons` 契約，不得反向套用。
+- 模式 B 不得套用 `0 input／2 buttons`；P0 中期曾為 15 buttons，加入退格後最終契約是 16。
 
 ### 6.2 渲染
 
-- Firefox、Edge、Chrome 各做一次完整渲染驗收，**模式 A 與模式 B 都要做**。
-- 逐行比對對齊、換行、留白、遮擋與中英混排（用 DevTools 的 Rendered Font 確認中文字型 fallback）。
+- Chrome（Chromium 149.0.7827.55）、Edge（158.0.4370.45）、Firefox（151.0）各做一次完整渲染驗收，
+  **模式 A 與模式 B 都要做**；結果見 §6.7。
+- 逐行比對對齊、換行、留白、遮擋與中英混排；320／390／768／1440px 都要確認
+  `documentElement.scrollWidth === clientWidth`，且 dock 左右界在 viewport 內。
 - 差異要說明並修正後重跑，不以 CSS 宣告值或程式計算值判定。
+- 截圖矩陣（canonical Chrome 28 張＋Edge／Firefox 各 12 張，共 52 張）與 manifest：
+  [`../.plan/screenshots/acceptance/final/manifest.tsv`](../.plan/screenshots/acceptance/final/manifest.tsv)。
 
-### 6.3 語音與全鏈
+### 6.3 語音回歸（現行 AC-13）
 
-- 真人聽測 ＋ SIP 狀態碼（註冊 200、INVITE 的 100／180／200、BYE）＋ PBX `out/calls/*.jsonl` 足跡。
-- 三者缺一，不能宣稱通話驗收完成。
+- 現行 AC-13 只有六通 live（Chrome／Edge／Firefox × A／B），每通只記錄成功／失敗與功能結果：
+  REGISTER、INVITE、雙向語音、靜音／取消靜音、BYE／UI 歸位、本通判定。
+- **不要求**狀態碼、通話耗時、PBX JSONL 或 PBX 全鏈；§5.1／§6.5 的 JSONL 是歷史證據，不是本輪 gate。
+- 雙向語音必須依實際聽測判定；mock 截圖或口述「正常」不能代替判定。
+- Chrome A／Edge A 的雙向語音以排除 `welcome.wav` 開場語判定；開場語本身列入 Phase 3（§8.1）。
+- 表格：[`../.plan/acceptance/real-call-checklist.md`](../.plan/acceptance/real-call-checklist.md)。
+  2026-11-30 六通複測全 PASS，並由未參與實作的獨立 agent 依 checklist 驗收 PASS（非 agent 實撥）。
 
 ### 6.4 已知的無害現象
 
 - `favicon.ico` 404：頁面沒有 favicon，屬預期。
 - 沒有 `config.js` 時該 script 404，瀏覽器 console 會有一筆載入失敗，之後正常落入模式 B。
 
-### 6.5 已完成驗證紀錄（2026-11-28，UI 改版前）
+### 6.5 已完成驗證紀錄（2026-11-28，UI 改版前；歷史，非本輪 AC-13 必要條件）
 
 以下每一列都是當日實際執行過的驗收，不是推論。其中氣泡、欄位順序與畫面描述屬於改版前版本；
-目前 UI 的驗收結果見 §6.7，語音與全鏈邊界仍沿用本節。
+目前 UI 的驗收結果見 §6.7。本節的 PBX 全鏈與 JSONL 證據只作歷史事實保留，
+**不是本輪 AC-13 的必要條件**；現行 AC-13 見 §6.3。
 
 | 驗收 | 執行環境 | 觀察與證據 | 邊界 |
 |---|---|---|---|
 | 模式 A DOM | Chrome（browse 擴充）、Edge（Playwright `msedge`）、Firefox（Playwright `firefox` 156） | `0 input`／`2 buttons`／`4` 個 `aria-hidden` 氣泡，三瀏覽器一致 | 僅 DOM 與渲染，不含語音 |
-| 模式 B DOM | 同上（三瀏覽器） | `5 input`／`14 buttons`／`5 label`，三瀏覽器一致 | 同上 |
+| 模式 B DOM | 同上（三瀏覽器） | `5 input`／`14 buttons`／`5 label`，三瀏覽器一致（改版前歷史值；現行契約為 16 buttons） | 同上 |
 | 渲染比對 | 同上（三瀏覽器，各模式截圖逐頁比對） | 按鈕、狀態詞、氣泡、表單標與撥盤的對齊／換行／留白一致，無遮擋 | 截圖為人工逐頁目視比對 |
 | echo 對照 | Chrome，目的 `sip:echo@iptel.org` | 按「開始撥打」→「註冊中」→「通話中」（約 2.6 秒），使用者確認**聽到回音**；靜音→「靜音中」、取消靜音→「通話中」、掛斷→「待命」 | 只證明媒體雙向可通，不含 PBX |
 | PBX 全鏈 | Chrome，目的指向 PBX 的 iptel identity | 接通後說出測試聯絡人姓名；PBX `out/calls/20261128.jsonl` 有該通的 STT 文字與單一候選（`candidates = [{score:1.0}]`）、`decision = {action:"route", target:"710", reason:"direct:confident", speech:["transferring"]}`；使用者確認**聽到轉接播音** | 姓名與 pid 略去（§2.4）；證據在 PBX 主機，不在本 repo |
 | 決策非命中案例 | Chrome，同一全鏈 | 兩通 STT 正常但姓名不在生效名冊（userman「Test Directory」13 人），`decide()` 分別回 `fallback / alias-not-found` 與 `no-candidate-giveup` | 屬預期行為，非失敗 |
 
 PBX 全鏈證明的是：瀏覽器 REGISTER → INVITE → iptel → FreePBX `[dbn-main]` → AGI → STT →
-`decide()` → 轉分機 710，新純靜態前端在 Chrome 上整條鏈通過。
+`decide()` → 轉分機 710，新純靜態前端在 Chrome 上整條鏈通過。這是 2026-11-28 的歷史結果。
 
-未完成、不得寫成已完成的部分：Firefox 的開場語已由使用者手動確認（新舊版皆有，§6.6），
-但 Edge／Firefox 語音通話的正式紀錄（含 JSONL 足跡）仍缺；外網部署（§4.1）仍未執行。
+以 2026-11-28 當時的全鏈標準，Edge／Firefox 語音通話的正式紀錄（含 JSONL 足跡）仍缺；
+外網部署（§4.1）仍未執行。這些缺口不改變本輪 AC-13 的簡化要求（§6.3 六通 live）。
 
 ### 6.6 開場語時序（`welcome.wav`）
 
@@ -232,21 +275,122 @@ PBX 全鏈證明的是：瀏覽器 REGISTER → INVITE → iptel → FreePBX `[d
 
 此問題列入 §8.1 待解決事項。
 
-### 6.7 UI 改版驗收（2026-11-29）
+### 6.7 UI 改版驗收（2026-11-29，P0／P1／P2）
 
-本次僅改 view layer、視覺資產與文件；REGISTER／INVITE／teardown 與憑證模型未變。使用者已完成實撥測試並回報通話正常；未記錄瀏覽器、SIP 狀態碼或 PBX JSONL，故不宣稱三瀏覽器語音或全鏈已完成。
+本次只改 view layer、視覺資產與文件；REGISTER／INVITE／teardown 與憑證模型未變。
+P0／P1／P2-1 由未參與實作的獨立 session 驗收；P2-2 補齊截圖矩陣與文件。
+**以下 inCall／muted／錯誤狀態都是 in-memory JsSIP mock，不是真實語音。**
+使用者曾手動實撥並回報正常，但當時未記錄瀏覽器與 SIP 狀態碼；本節 mock 不宣稱三瀏覽器語音或全鏈完成。
+2026-11-30 已另執行一輪 AC-13 簡化 checklist，結果見 §6.3。
 
-| 驗收 | 環境 | 結果 |
-|---|---|---|
-| 模式 A DOM | Chrome／Edge／Firefox | `0 input`／`2 buttons`；靜音常駐且 disabled；無水平溢出 |
-| 模式 B DOM | Chrome／Edge／Firefox | `5 input`／`15 buttons`／`5 label`；無水平溢出 |
-| 響應式 | 三瀏覽器 × 320／390／768／1440px | 背景圖載入；mobile 設定收合、CTA fixed；desktop 設定展開、CTA static |
-| 表單復原 | Chrome mobile | 缺少 SIP 設定或目的 URI 時自動展開設定、聚焦欄位並標記 `aria-invalid` |
-| 撥盤 | Chrome mobile | 數字鍵寫入目的欄；清除只清空目的欄，不清除其他設定 |
-| 鍵盤與動效 | Chrome／Firefox | `<summary>` 可用 Enter 切換；reduced-motion 下音條動畫停止 |
-| 頁尾遮擋 | Chrome mobile | 捲至頁尾時最後一個設定說明位於固定 CTA 上方 |
-| 模式 B 靜音 | Chrome（模擬 JsSIP 狀態） | idle disabled → 通話中啟用 → 靜音中／`aria-pressed=true` → 取消靜音 → 掛斷後重置 |
-| 實撥 | 使用者實測 | 回報實際通話正常；瀏覽器、SIP 狀態碼與 PBX 明細未記錄 |
+| 階段 | 範圍 | 環境 | 結果 | 證據邊界 |
+|---|---|---|---|---|
+| P0-1／P0-2 | call view model、動態 H1／timer、目的地游標編輯與退格、錯誤分類、insecure preflight | Chromium | 通過（獨立驗收） | mock；不含媒體 |
+| P0-3-R2 | 錯誤復原、焦點、`aria-describedby`、insecure 下 UA／`getUserMedia` 為 0 | Chromium；LAN HTTP 對照 | 通過 | mock；不含媒體 |
+| P1-1 | 模式 A 緊湊卡片 560px、單一 dock、動態 H1、timer | 三瀏覽器 × 320／390／768／1440 | 通過 | 布局與 DOM |
+| P1-2 | 模式 B 撥號優先、desktop sticky active call bar、mobile fixed dock、`visualViewport` | 三瀏覽器 × 四寬度＋390×844↔844×390 | 通過 | 布局與 DOM |
+| P2-1 | 對比、focus ring、disabled 非顏色線索、鍵盤、reduced-motion、axe、跨瀏覽器 | Chromium 149.0.7827.55／Edge 158.0.4370.45／Firefox 151.0 | 通過：373＋33 checks、0 failures；27 次 axe 0 violations／0 incomplete | mock；不含媒體 |
+| P2-2 | 52 張 acceptance 截圖、manifest、real-call checklist、本文件 | Chromium／Edge／Firefox | 截圖與文件完成 | 截圖為 mock／render，不代替語音 |
+
+DOM 與響應式實測：
+
+| 項目 | 結果 |
+|---|---|
+| 模式 A | `0 input`／`2 button`／`1 audio`（無 `controls`）；`.call-dock` 1；全頁 2 個 button 都是 dock 內同一組 node |
+| 模式 B | `5 input`／`16 button`／`5 label`／`1 details`；5 個 `label[for]` 全部解析；dock 內 primary／mute 不複製 |
+| 寬度 | 三瀏覽器 × 320／390／768／1440 × A／B：`scrollWidth === clientWidth`，dock 左右界在 viewport 內 |
+| 桌面 dock | A static（卡片下方）；B sticky `top: 16px`、workspace 1080px |
+| 手機 dock | ≤900px fixed 底部、左右 16px、bottom 12px；橫豎屏切換高度差 ≤1.5px |
+| 鍵盤 | B 390 加 320px `visualViewport` offset：dock 抬高 320px，聚焦欄位與 dock 淨空 ≥16px（實測 143.89px） |
+| phase／timer | idle `--:--` → registering `00:00` → dialing → inCall `00:01`；muted 期間續走；ended／failed `00:00`；掛斷回 `--:--` |
+| stale event | retry 後注入舊 UA／session 事件不覆寫新 phase |
+| 編輯（P0-2 當時契約） | 11 個游標／選取／退格／清除／貼上案例全通過；當時目的地只接受完整 SIP URI，8 種無效輸入全被阻擋，值不被改寫。此列為歷史結果，裸號碼規則已由下方 2026-11-30 契約取代 |
+| 資源 | 外部字型請求 0、缺失 asset 0、背景為本地 SVG、假聲波元素 0 |
+
+裸號碼契約（2026-11-30 程式變更，另做 mock 獨立驗收）：
+
+- 模式 B 目的地接受完整 SIP URI（原樣），或 0–9（可有開頭 `+`）裸號碼；裸號碼以 SIP 帳號 URI 的 host（含 port）
+  補成 `sip:<號碼>@<host>`。不猜 WSS host、不新增 domain 欄位；其他格式為 `invalidDestination`。
+- 證據：[`../.plan/acceptance/bare-number-dial.md`](../.plan/acceptance/bare-number-dial.md) 是未參與實作的新 session
+  以 Playwright＋假 `config.js`／假 JsSIP 完成的 mock 驗收（三瀏覽器合計 2298 checks、0 failures），
+  只證明 `UA.call()` 收到的目的地字串與 UI 行為，不是 AC-13 live 證據。
+- 上方 P0-2 的編輯驗收結果與本節 mock 截圖都不證明裸號碼已通真實 SIP／PBX；2026-11-30 六通
+  live 複測已全 PASS（含模式 B 裸號碼），並由獨立 agent 依使用者 checklist 驗收 PASS。
+
+截圖矩陣（AC-12）：
+
+- Canonical Chrome 28 張：A／B × 1440×900／390×844 × idle／registering／dialing／inCall／muted／failed，
+  外加 B settings-open／settings-closed × desktop／mobile。
+- Edge／Firefox critical set 各 12 張：A／B × desktop／mobile × idle／inCall／failed。
+- 合計 52 張，全部可開啟且與 manifest 一一對應：
+  [`../.plan/screenshots/acceptance/final/manifest.tsv`](../.plan/screenshots/acceptance/final/manifest.tsv)。
+- 檔名 token `5a85f57-wt877a7eeb`＝HEAD `5a85f57`＋工作區 CSS diff（sha256 `877a7eeb…`）；
+  manifest 的 `sha` 欄標記為 `5a85f57+working-tree`。
+- mock 狀態使用 `.invalid` 假值；idle render 保留程式預設 `example.org` placeholder、密碼空白；
+  settings-open 使用 `.invalid` 假值且密碼遮罩。registering／dialing／inCall／muted／failed 由 in-memory JsSIP mock 驅動，
+  source 欄標為 `mock`；idle／settings 為 `render`。inCall／muted 只是布局截圖，不是媒體證據。
+
+實機語音回歸（AC-13）2026-11-30 六通複測與獨立驗收 **PASS**：
+Chrome／Edge／Firefox × A／B 全部通過；Chrome A／Edge A 的雙向語音以排除 `welcome.wav` 開場語判定，
+開場語列入 Phase 3（§8.1）。每通只記錄 REGISTER、INVITE、雙向語音、靜音／取消靜音、
+BYE／UI 歸位與本通判定（成功／失敗與功能結果），**不要求狀態碼、通話耗時或 PBX JSONL**：
+[`../.plan/acceptance/real-call-checklist.md`](../.plan/acceptance/real-call-checklist.md)。
+獨立報告：[`../.plan/acceptance/AC-13.md`](../.plan/acceptance/AC-13.md)（依使用者 live checklist 驗收，非 agent 實撥）。
+
+### 6.8 錯誤分類與 aria／focus 契約
+
+錯誤只有一個節點：`#call-error`（`role="alert"`）。欄位錯誤與 runtime 錯誤共用它，但焦點與
+`aria-describedby` 的行為不同：
+
+| 錯誤 key | 觸發 | 焦點 | phase |
+|---|---|---|---|
+| `required` | 5 個必填欄位任一空白 | 第一個缺欄（mobile 先展開 details） | idle |
+| `invalidSipUri` | SIP URI 不符 `sip:`／`sips:`＋帳號＋主機 | 該欄 | idle |
+| `invalidWssUrl` | WSS 非 `wss://` 或無 hostname | 該欄 | idle |
+| `invalidDestination` | 目的地既非完整 SIP URI，也非 0–9（可有開頭 `+`）裸號碼；或裸號碼補寫後仍不符 SIP URI 形狀（空白、符號、display name 等） | 目的欄 | idle |
+| `authFailed` | REGISTER 401／403／407 或認證類 cause | primary | failed |
+| `registerNetworkFailed` | REGISTER 其他失敗 | primary | failed |
+| `destinationFailed` | INVITE 被拒或無法接通 | primary | failed |
+| `mediaPermissionDenied` | 麥克風權限被拒 | primary | failed |
+| `mediaFailed` | 媒體協商／連線失敗 | primary | failed |
+| `libraryMissing` | JsSIP 未載入 | primary | failed |
+| `insecureContext` | 非 HTTPS／localhost 或無 `mediaDevices` | 不移動焦點 | idle；primary disabled |
+
+- 欄位錯誤：目標設 `aria-invalid="true"` 與 `aria-describedby="call-error"`，並聚焦該欄。
+  使用者修正該欄時清除 invalid 與對應錯誤，不影響其他欄位。
+- Runtime 錯誤：primary 取得 `aria-describedby`，焦點移到 primary；「重試」清空錯誤後 phase 回 registering，
+  焦點留在 primary。
+- 每一類文案都含原因（`：`）與下一步（`請…`），不含憑證、完整 WSS URL、SIP URI 或目的地。
+- 狀態列 `role="status"`、`aria-live="polite"`；計時 `role="timer"`、`aria-live="off"`；
+  靜音以 `aria-pressed` 表達。狀態切換不搶焦點。
+- 全頁只有 1 個 `#call-error`；所有 `aria-describedby` 都解析到存在節點。
+- `:focus-visible` 為 3px 實線 `--accent`（offset 3px；`summary` 因 details 裁切內收 −4px）。
+- disabled 不只靠顏色：native `disabled`＋`cursor: not-allowed`＋虛線邊框；primary 另用暖灰底。
+
+### 6.9 字型、背景、動效、對比與 axe
+
+- **字型**：只宣告系統堆疊（`Noto Sans TC`→`PingFang TC`→`Microsoft JhengHei`→`system-ui`；
+  display 用 `Noto Serif TC`→`Songti TC`→STSong→Georgia）。沒有 `@font-face`、沒有自 host、沒有 CDN；
+  三瀏覽器外部字型請求皆為 0。使用者機器若缺 Noto，會落到系統 fallback，不假裝字型已載入。
+- **背景**：本地 `web_voice/static/images/voice-background.svg`，HTTP 200；不承接點擊或焦點。
+  舊版裝飾氣泡／假聲波已移除，`.visualizer` 元素數為 0。
+- **Reduced motion**：`prefers-reduced-motion: reduce` 下 animation／transition duration ≤0.01ms、
+  delay 0、`scroll-behavior: auto`；idle 間隔 1 秒截圖 SHA-256 相同；inCall timer 仍更新。
+- **對比**（P2-1 實測，半透明面板先做 alpha compositing）：
+
+| 用途 | 前景／背景 | Ratio | 標準 |
+|---|---|---|---|
+| 一般文字 | `#211f1a` on `#fffdf8`／`#f8f5ec` | 16.19／15.10 | ≥4.5 |
+| 次要文字 | `#6f675a` on surface／page | 5.49／5.12 | ≥4.5 |
+| placeholder、B idle meta | `#786e5f` on surface／page | 4.93／4.59 | ≥4.5 |
+| 小字 accent status | `#a34c30` on card／dock | 5.63／5.64 | ≥4.5 |
+| inCall／muted status | `#3f6b57`／`#8a6535` on dock | 5.93／5.13 | ≥4.5 |
+| focus indicator | `#b85a3a` on surface／page／dock | 4.53／4.22／4.49 | ≥3 |
+| 互動邊界 | `#9a8b72` on surface／page | 3.27／3.05 | ≥3 |
+
+  `--faint`（2.47:1）只留給裝飾圓點與 disabled 文字，符合 WCAG inactive control 例外。
+- **axe**：axe-core 4.10.2（從 `/tmp` 注入，**不是 repo dependency**），三瀏覽器 × A／B ×
+  idle／inCall／muted／invalid／mobile 共 27 次：0 violations、0 incomplete。
 
 ## 7. 安全與憑證邊界
 
@@ -271,11 +415,16 @@ TURN、修改 `dialname/`／AGI／dialplan／`core.py`。
 - 現象：Chrome 上新舊兩版前端都錯過 PBX 在 `Answer()` 後立刻播放的約 3 秒 welcome；後段語音（`retry.wav`、轉接播音）正常。Firefox 上新舊兩版都聽得到。
 - 已排除：不是本次前端修改造成的回歸（A/B 對照新舊版在 Chrome 行為一致）；不是 PBX 沒播（`/var/log/asterisk/full` 有 `Playback(welcome)` 紀錄）。
 - 已試過但無效：讓前端在 remote track 事件一到就接上音訊並播放；已還原，`app.js` 回到修改前版本。
-- 尚未授權／尚未執行：在 PBX dialplan 的 `Answer()` 與 `Playback(welcome)` 之間加短延遲（例如 `Wait(1)`）。這會動到 PBX dialplan，需另行取得授權。
-- 狀態：**待解決**，不視為已修復。
+- 尚未執行（Phase 3，已授權）：在 PBX dialplan 的 `Answer()` 與 `Playback(welcome)` 之間加短延遲（`Wait(1)`）；
+  已授權在必要時修改 dialplan，前端 signaling 不改。
+- Phase 3 驗收：Chrome／Edge 各至少三通確認開場語可聽見，Firefox 至少一通確認無回歸。
+- 狀態：**待解決**，列入 Phase 3；不視為已修復，也不屬於現行 AC-13。
 
 ### 8.2 兩模式 UI 渲染
 
-- 模式 A 已改為單一通話卡；模式 B 已改為撥號優先、連線設定收合，兩模式共用本地暖色聲波背景。
-- 三瀏覽器的 DOM 契約與 320／390／768／1440px 響應式檢查已完成，結果見 §6.7。
-- 使用者已回報本次 UI 實撥正常；Edge／Firefox 正式語音紀錄與 Chrome 開場語問題仍分開追蹤。
+- 模式 A 是單一通話卡＋單一 dock；模式 B 是撥號優先、連線設定可收合、desktop sticky active call bar／
+  mobile fixed dock，兩模式共用本地暖色聲波背景。
+- 三瀏覽器 DOM、320／390／768／1440px 響應式、對比、鍵盤、reduced-motion 與 axe 結果見 §6.7～§6.9。
+- 52 張截圖與 manifest 見 §6.7；實機六通語音複測與獨立驗收 PASS；Chrome／Edge 開場語
+  問題見 §8.1 並列入 Phase 3，兩者分開追蹤。
+- 外網部署（§4.1）仍未執行，不得以本機截圖宣稱公網可用。

@@ -39,8 +39,19 @@ cp web_voice/static/config.js.example web_voice/static/config.js
 
 | `config.js` | 模式 | 畫面 |
 |---|---|---|
-| 存在 | 兩鍵 | 0 input／2 buttons（開始／掛斷＋靜音），憑證來自 `config.js` |
-| 不存在 | 完整撥盤 | 撥盤、號碼輸入、SIP URI／密碼／WSS／目的 URI（自備 SIP 帳密） |
+| 存在 | 兩鍵 | `0 input`／`2 buttons`／`1 audio`；單一通話卡＋單一 dock，動態 H1、目的地「已設定」、通話計時、開始／掛斷＋靜音；憑證來自 `config.js` |
+| 不存在 | 完整撥盤 | `5 input`／`16 buttons`／`5 label`／`1 details`；撥盤＋退格＋清除、SIP URI／密碼／WSS／目的 URI（自備 SIP 帳密） |
+
+- 模式 B 的撥盤與退格在游標位置插入／刪除，選取時取代選取。目的地接受完整 SIP URI（原樣使用），
+  或 0–9 組成（可有開頭 `+`）的裸號碼；裸號碼會以 SIP 帳號 URI 的 host（含 port）補成
+  `sip:<號碼>@<host>`，例如 `sip:alice@pbx.example.com` 加 `710` → `sip:710@pbx.example.com`。
+  不猜 WSS host、不新增目的 domain 欄位，其他格式顯示 `invalidDestination`。
+- 兩模式共用同一組狀態、計時與靜音控制：`role="timer"` 從接通起算，靜音以 `aria-pressed` 表達。
+- Active call dock：desktop 模式 B 是 sticky 頂欄，模式 A 在卡片下方；≤900px 兩模式都改成 fixed 底部，
+  顯示狀態、目的地摘要、計時、掛斷與靜音，並以 `visualViewport` 避開軟鍵盤。
+- 非安全來源（LAN `http://`）載入即擋下：primary disabled、顯示原因，不建立 UA、不要求麥克風。
+- UI 驗收、52 張截圖矩陣與已知限制見 [`docs/web-phone.md`](docs/web-phone.md) §6.7～§6.9；
+  六通實機語音（AC-13）複測與獨立驗收 PASS；`welcome.wav` 開場語列入下一階段（Phase 3）。
 
 ## 部署注意
 
