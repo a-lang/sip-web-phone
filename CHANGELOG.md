@@ -2,12 +2,27 @@
 
 本檔記錄對使用者可見的變更，以日期分組（`YYYY-MM-DD`）。
 
+## 2026-12-01
+
+### Added
+
+- `docs/web-phone-welcome-debugging.md`：Chrome／Edge `welcome.wav` 開場語問題的完整除錯存檔，
+  記錄五輪量測、假說演變、PBX 唯讀查證、最終結論與重現方式。
+- `README.md` 新增「已知問題」章節，只記結論；`docs/web-phone.md` §8.1 同步為結論。
+
+### Changed
+
+- Phase 3 結論更新：由「ICE nomination 延遲約 3 秒」收斂為「Chrome 身為 ICE controlling 端，
+  在 candidate-pair 已可用後仍等約 2.7–3.0 秒才送 USE-CANDIDATE；DTLS 與 media 只佔其後約 0.6 秒」。
+  遠端 `iceLite=true` 證明 controlling 角色；換 echo 目的地後仍為 3000ms，排除 PBX 設定與特定受話號碼。
+- 狀態維持：已知限制、未修復；`Wait(1)` 未套用，未改 dialplan 或 production code。
+
 ## 2026-11-30
 
 ### Added
 
-- AC-13 六通 live 複測（Chrome／Edge／Firefox × A／B）與獨立驗收 PASS；`welcome.wav` 開場語排除，列入 Phase 3。
-- Phase 3：已授權必要時修改 PBX dialplan，在 `Answer()` 與 `Playback(welcome)` 之間加入 `Wait(1)`；驗收 Chrome／Edge 各至少三通、Firefox 不回歸。
+- AC-13 六通 live 複測（Chrome／Edge／Firefox × A／B）與獨立驗收 PASS；`welcome.wav` 開場語排除，Phase 3 已完成調查並列為已知限制（未修復）。
+- Phase 3：`welcome.wav` 開場語已定位為 Chrome／Edge 身為 ICE controlling 端，在 candidate-pair 已可用後仍等約 3 秒才提名（Firefox 約 63ms）；與 PBX 設定及受話號碼無關。曾授權必要時在 `Answer()` 與 `Playback(welcome)` 之間加 `Wait(1)`，但實測第一個可播放音訊在 track 後約 3.5–3.9 秒，`Wait(1)` 預期仍錯過大部分、`Wait(3)` 會讓 Firefox 多聽約 3 秒靜音，故未套用；未改 dialplan 或 production code，列為已知限制。
 
 ### Changed
 
@@ -34,9 +49,9 @@
 
 ### Not done
 
-- 真實六通語音回歸（Chrome／Edge／Firefox × A／B）2026-11-30 複測與獨立驗收 PASS；`welcome.wav` 開場語列入 Phase 3。截圖中的 inCall／muted 仍是 in-memory JsSIP mock，不是語音證據。
+- 截圖中的 inCall／muted 仍是 in-memory JsSIP mock，不是語音證據；語音證據來自 2026-11-30 六通 live 複測與獨立驗收（`welcome.wav` 開場語為已知限制，未修復）。
 - 外網 VPS＋nginx＋Cloudflare 部署尚未執行，公網仍不可宣稱可用。
-- Chrome／Edge 開場語 `welcome.wav` 問題列入 Phase 3（Firefox 無此問題）。
+- Chrome／Edge 開場語 `welcome.wav` 問題：Phase 3 已結案，判定為 Chrome 身為 ICE controlling 端、在 candidate-pair 已可用後仍等約 3 秒才提名（Firefox 約 63ms）；與 PBX 設定及受話號碼無關。未修復、列為已知限制。
 
 ## 2026-11-28
 

@@ -50,8 +50,12 @@ cp web_voice/static/config.js.example web_voice/static/config.js
 - Active call dock：desktop 模式 B 是 sticky 頂欄，模式 A 在卡片下方；≤900px 兩模式都改成 fixed 底部，
   顯示狀態、目的地摘要、計時、掛斷與靜音，並以 `visualViewport` 避開軟鍵盤。
 - 非安全來源（LAN `http://`）載入即擋下：primary disabled、顯示原因，不建立 UA、不要求麥克風。
-- UI 驗收、52 張截圖矩陣與已知限制見 [`docs/web-phone.md`](docs/web-phone.md) §6.7～§6.9；
-  六通實機語音（AC-13）複測與獨立驗收 PASS；`welcome.wav` 開場語列入下一階段（Phase 3）。
+- UI 驗收與 52 張截圖矩陣見 [`docs/web-phone.md`](docs/web-phone.md) §6.7～§6.9；
+  六通實機語音（AC-13）複測與獨立驗收 PASS。`welcome.wav` 開場語為已知問題，見下節。
+
+## 已知問題
+
+- **Chrome／Edge 聽不到 PBX 開場語 `welcome.wav`**：Chrome／Edge 身為 ICE controlling 端，在 candidate-pair 已可用後仍等約 3 秒才提名（Firefox 約 63ms），因此錯過 `Answer()` 後立即播放的約 3 秒開場語；後段語音正常。這是瀏覽器端提名延遲，與 PBX 設定及受話號碼無關，**未修復**，不影響通話本身，也不影響 AC-13。詳見 [`docs/web-phone.md`](docs/web-phone.md) §8.1。
 
 ## 部署注意
 

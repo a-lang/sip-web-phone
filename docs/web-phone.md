@@ -1,6 +1,6 @@
 # Web SIP Phone 使用與部署說明
 
-> 狀態日期：2026-11-30（UI 驗收段落為 2026-11-29 的結果）。本文件描述**目前 repo 的實際行為**，並明確標示哪些工作尚未執行。
+> 狀態日期：2026-12-01（UI 驗收段落為 2026-11-29 的結果）。本文件描述**目前 repo 的實際行為**，並明確標示哪些工作尚未執行。
 > 介面實作以現行 `app.js`／`style.css` 為準；變更記錄見 [`CHANGELOG.md`](../CHANGELOG.md)。
 
 ## 1. 定位與現況
@@ -23,7 +23,7 @@
 | 步驟 3：前端雙模式（runtime 偵測、動態渲染） | 已完成 |
 | 步驟 4：本機／外網部署 | **只有本機可跑**；外網 VPS＋nginx＋Cloudflare **尚未實際部署** |
 | 步驟 6：三瀏覽器各 1 通＋PBX 全鏈重驗（歷史） | **2026-11-28 的歷史紀錄**：Chrome 的 echo 對照與 PBX 全鏈（route→710）已完成並有 JSONL 足跡；當時 Edge／Firefox 語音通話未執行。此列**不是本輪 AC-13 的必要條件**。 |
-| UI 改善 P0／P1／P2（狀態、控制、a11y、截圖矩陣） | P0／P1／P2-1 已通過獨立驗收；P2-2 完成 52 張截圖矩陣與文件；**六通實機語音（AC-13）複測與獨立驗收 PASS；welcome.wav 開場語列入 Phase 3** |
+| UI 改善 P0／P1／P2（狀態、控制、a11y、截圖矩陣） | P0／P1／P2-1 已通過獨立驗收；P2-2 完成 52 張截圖矩陣與文件；**六通實機語音（AC-13）複測與獨立驗收 PASS；welcome.wav 開場語為 Chrome 端 controlling nomination 延遲，未修復、列為已知限制** |
 
 因此：**新架構的本機語音流程已驗證，但外網尚未上線；三瀏覽器六通 live 複測與獨立驗收已全 PASS。**
 不要用 PoC 的舊結論宣稱外網或三瀏覽器語音已通過端到端驗收；證據邊界見 §6.5 與 §6.7。
@@ -234,7 +234,7 @@ document.querySelectorAll("button").length;  // 模式 A 應為 2；模式 B 應
   REGISTER、INVITE、雙向語音、靜音／取消靜音、BYE／UI 歸位、本通判定。
 - **不要求**狀態碼、通話耗時、PBX JSONL 或 PBX 全鏈；§5.1／§6.5 的 JSONL 是歷史證據，不是本輪 gate。
 - 雙向語音必須依實際聽測判定；mock 截圖或口述「正常」不能代替判定。
-- Chrome A／Edge A 的雙向語音以排除 `welcome.wav` 開場語判定；開場語本身列入 Phase 3（§8.1）。
+- Chrome A／Edge A 的雙向語音以排除 `welcome.wav` 開場語判定；開場語本身的 Phase 3 調查見 §8.1（已知限制，未修復）。
 - 表格：[`../.plan/acceptance/real-call-checklist.md`](../.plan/acceptance/real-call-checklist.md)。
   2026-11-30 六通複測全 PASS，並由未參與實作的獨立 agent 依 checklist 驗收 PASS（非 agent 實撥）。
 
@@ -273,7 +273,7 @@ PBX 全鏈證明的是：瀏覽器 REGISTER → INVITE → iptel → FreePBX `[d
   WebRTC remote track／autoplay 的處理差異，不是本次前端修改造成的回歸。
 - 曾嘗試讓前端提前接 remote track，實測無效，已還原（`app.js` 回到修改前）；PBX dialplan 未改動。
 
-此問題列入 §8.1 待解決事項。
+此問題的 Phase 3 調查見 §8.1（已知限制，未修復）。
 
 ### 6.7 UI 改版驗收（2026-11-29，P0／P1／P2）
 
@@ -332,7 +332,7 @@ DOM 與響應式實測：
 
 實機語音回歸（AC-13）2026-11-30 六通複測與獨立驗收 **PASS**：
 Chrome／Edge／Firefox × A／B 全部通過；Chrome A／Edge A 的雙向語音以排除 `welcome.wav` 開場語判定，
-開場語列入 Phase 3（§8.1）。每通只記錄 REGISTER、INVITE、雙向語音、靜音／取消靜音、
+開場語的 Phase 3 調查見 §8.1（已知限制，未修復）。每通只記錄 REGISTER、INVITE、雙向語音、靜音／取消靜音、
 BYE／UI 歸位與本通判定（成功／失敗與功能結果），**不要求狀態碼、通話耗時或 PBX JSONL**：
 [`../.plan/acceptance/real-call-checklist.md`](../.plan/acceptance/real-call-checklist.md)。
 獨立報告：[`../.plan/acceptance/AC-13.md`](../.plan/acceptance/AC-13.md)（依使用者 live checklist 驗收，非 agent 實撥）。
@@ -408,17 +408,21 @@ BYE／UI 歸位與本通判定（成功／失敗與功能結果），**不要求
 公網兩鍵模式（外網 web root 放 `config.js`）、LAN IP 純 HTTP 通話（以及為此加 HTTPS／SSH tunnel）、
 TURN、修改 `dialname/`／AGI／dialplan／`core.py`。
 
-## 8. 待解決事項與後續優化
+## 8. 已知限制與後續優化
 
-### 8.1 待解決：Chrome 聽不到開場語 `welcome.wav`
+### 8.1 已知限制（Phase 3 已調查）：Chrome／Edge 聽不到開場語 `welcome.wav`
 
-- 現象：Chrome 上新舊兩版前端都錯過 PBX 在 `Answer()` 後立刻播放的約 3 秒 welcome；後段語音（`retry.wav`、轉接播音）正常。Firefox 上新舊兩版都聽得到。
-- 已排除：不是本次前端修改造成的回歸（A/B 對照新舊版在 Chrome 行為一致）；不是 PBX 沒播（`/var/log/asterisk/full` 有 `Playback(welcome)` 紀錄）。
-- 已試過但無效：讓前端在 remote track 事件一到就接上音訊並播放；已還原，`app.js` 回到修改前版本。
-- 尚未執行（Phase 3，已授權）：在 PBX dialplan 的 `Answer()` 與 `Playback(welcome)` 之間加短延遲（`Wait(1)`）；
-  已授權在必要時修改 dialplan，前端 signaling 不改。
-- Phase 3 驗收：Chrome／Edge 各至少三通確認開場語可聽見，Firefox 至少一通確認無回歸。
-- 狀態：**待解決**，列入 Phase 3；不視為已修復，也不屬於現行 AC-13。
+- 現象：Chrome／Edge 上新舊兩版前端都錯過 PBX 在 `Answer()` 後立刻播放的約 3 秒 welcome；
+  後段語音（`retry.wav`、轉接播音）正常。Firefox 上新舊兩版都聽得到。
+- 已排除：不是本次前端修改造成的回歸；不是 PBX 沒播（`/var/log/asterisk/full` 有 `Playback(welcome)` 紀錄）；
+  不是 autoplay 阻擋（`play()` 正常 resolve）、不是 `srcObject` 掛載競態（track 後 4–6ms 即掛載）、
+  不是 codec 差異（SDP 特徵相同）。
+- 結論：Chrome／Edge 身為 **ICE controlling 端**，在 candidate-pair 已可用後仍等約 3 秒才送 USE-CANDIDATE
+  （Firefox 約 63ms），因此錯過開場語；DTLS 與 media pipeline 一致。此為瀏覽器端提名延遲，
+  與 PBX 設定及受話號碼無關。詳細判定見 [`../.plan/acceptance/PHASE-3.md`](../.plan/acceptance/PHASE-3.md)。
+- 未修復：授權的 `Wait(1)` 未套用——實測第一個可播放音訊在 track 後約 3.5–3.9 秒，`Wait(1)` 預期仍錯過大部分；
+  `Wait(3)` 則可能讓 Firefox 多聽約 3 秒靜音，與「Firefox 無回歸」門檻衝突。未改 dialplan 或 production code。
+- 狀態：**已知限制，未修復**；不視為已修復，也不屬於現行 AC-13（六通 live 與獨立驗收維持 PASS）。
 
 ### 8.2 兩模式 UI 渲染
 
@@ -426,5 +430,5 @@ TURN、修改 `dialname/`／AGI／dialplan／`core.py`。
   mobile fixed dock，兩模式共用本地暖色聲波背景。
 - 三瀏覽器 DOM、320／390／768／1440px 響應式、對比、鍵盤、reduced-motion 與 axe 結果見 §6.7～§6.9。
 - 52 張截圖與 manifest 見 §6.7；實機六通語音複測與獨立驗收 PASS；Chrome／Edge 開場語
-  問題見 §8.1 並列入 Phase 3，兩者分開追蹤。
+  問題見 §8.1（Phase 3 已調查、列為已知限制、未修復），兩者分開追蹤。
 - 外網部署（§4.1）仍未執行，不得以本機截圖宣稱公網可用。
