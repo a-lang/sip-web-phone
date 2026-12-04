@@ -19,7 +19,8 @@
 ## 快速開始
 
 ```bash
-cd web_voice/static
+git clone https://github.com/a-lang/sip-web-phone.git
+cd sip-web-phone/web_voice/static
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
