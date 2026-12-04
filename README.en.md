@@ -72,12 +72,9 @@ flowchart LR
 
 ## Known Limitations
 
-<details>
-<summary>Missing greeting: the welcome.wav behavior in Chrome and Edge</summary>
+**When calling a PBX that plays a greeting, Chrome and Edge may miss the first few seconds.** Some SIP PBXs play a short greeting of about three seconds right after answering. Chrome and Edge take about 2.7–3.0 seconds longer to connect the audio, so the greeting finishes before sound starts; Firefox is unaffected. This is browser behavior, not a configuration error.
 
-When the destination PBX plays a greeting, Chrome and Edge miss it: the `welcome.wav` is played immediately after `Answer()` and lasts only about three seconds, while Chrome and Edge, as the ICE controlling endpoint, still wait about 2.7–3.0 seconds to nominate after a candidate pair becomes usable (see the [debugging record](docs/web-phone-welcome-debugging.md)). Later audio is normal. Firefox is unaffected. This is browser-side nomination delay and remains unfixed without affecting the call itself.
-
-</details>
+Calls still work normally: audio after the greeting is fine, and hearing the greeting is not a sign of whether the call succeeded. This limitation is not fixed; use Firefox if you need to hear the greeting. Technical details and measurements are in the [debugging record](docs/web-phone-welcome-debugging.md).
 
 ## Files
 

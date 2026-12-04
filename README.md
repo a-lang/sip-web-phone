@@ -72,12 +72,9 @@ flowchart LR
 
 ## 已知限制
 
-<details>
-<summary>開場語缺失：Chrome／Edge 的 welcome.wav 現象</summary>
+**打給會播放開場語的 PBX 時，Chrome／Edge 可能聽不到開頭那幾秒。** 有些 SIP 總機接通後會先播一段約 3 秒的問候語。Chrome 和 Edge 會晚約 2.7–3.0 秒才把語音接上，所以問候語播完時才開始有聲音；Firefox 沒有這個問題。這是瀏覽器本身的行為，不是設定錯誤。
 
-當目的端 PBX 會播放開場語時，Chrome／Edge 會錯過它：開場語在 `Answer()` 後立即播放、只有約 3 秒，而 Chrome／Edge 身為 ICE controlling 端，在 candidate-pair 已可用後仍等約 2.7–3.0 秒才提名（機制與量測見[除錯紀錄](docs/web-phone-welcome-debugging.md)）。後段語音正常，Firefox 無此現象。此為瀏覽器端提名延遲，未修復，不影響通話本身。
-
-</details>
+這不影響通話：後面的對話正常，開場語有沒有聽到不能用來判斷通話是否成功。這項限制目前未修復；若需要聽到開場語，可改用 Firefox。技術細節與量測見[除錯紀錄](docs/web-phone-welcome-debugging.md)。
 
 ## 檔案
 
