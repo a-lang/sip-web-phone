@@ -1,0 +1,105 @@
+[繁體中文](README.md) · [English](README.en.md)
+
+# sip-web-phone
+
+`sip-web-phone` is a static browser SIP phone: the browser connects directly to a SIP server over WSS to register and place calls to a SIP URI or number, with call audio carried over WebRTC/getUserMedia. The frontend uses vendored JsSIP 3.13.9 (no CDN); there is no backend and no build step. `web_voice/static/` is the complete artifact — point the web root at that directory and any static file server can serve it.
+
+The page has two modes. Mode A reads four preconfigured fields and a destination from a local `config.js`, leaving only the primary and mute buttons to operate; mode B ships with no preloaded values, so users enter their SIP URI, password, WSS URL and destination on the page, with credentials held only in memory. Both modes share the same call state, timer and mute control.
+
+Placing calls requires your own SIP account and WSS server, and opening the page over HTTPS or localhost; plain `http://` LAN addresses are non-secure contexts and allow viewing only. This project contains only frontend static files — no server-side component and no SIP account.
+
+## Tech Stack
+
+- [JsSIP 3.13.9](https://jssip.net/) (MIT, vendored, no CDN): SIP signaling and registration.
+- [SIP over WSS](https://www.rfc-editor.org/rfc/rfc7118): encrypted WebSocket transport between the browser and the SIP server.
+- [WebRTC / getUserMedia](https://www.w3.org/TR/webrtc/): call audio.
+
+## Quick Start
+
+```bash
+cd web_voice/static
+python3 -m http.server 8765 --bind 127.0.0.1
+```
+
+Open `http://127.0.0.1:8765/`.
+
+`index.html` loads resources via root-relative URL paths (`/style.css`, `/app.js`, `/vendor/jssip.min.js`), so the web root must be `web_voice/static/`; mounting under a subpath such as `/phone/` returns 404. `--bind 127.0.0.1` limits listening to the local machine, while the default `0.0.0.0` lets anyone on the same network read `config.js`.
+
+Mode B requires your own SIP account and WSS server; without them the page is view-only and cannot place calls.
+
+## Two Modes
+
+The mode is decided when `app.js` reads `window.WEB_PHONE_CONFIG`: mode A (two-button) is used when `sipUri`, `password`, `wssUrl`, and `destination` are all non-empty strings and `stunUrl` is null or a string. If any condition fails — including a missing `config.js`, a missing field, or a blank value — mode B (full dial pad) is used. The Screen column below shows DOM element counts as `count + element type`, for accessibility (a11y) and acceptance reference.
+
+| Scenario | Mode | Screen |
+|---|---|---|
+| Preloaded complete settings | A: two-button | `0 input`／`2 buttons`／`1 audio`; one card and one dock, destination shown only as the label "Destination set" |
+| No preload or incomplete settings | B: full dial pad | `5 input`／`16 buttons`／`5 label`／`1 details`／`1 audio`; dial pad, backspace, clear, and connection settings |
+
+In mode B the destination accepts a full SIP URI (used as-is) or a bare number of 0–9 digits with an optional leading `+`, expanded with the SIP account URI host (including port) as `sip:<number>@<host>`; the WSS host is never guessed; any other format shows an inline error on the destination field and focuses it (error key `invalidDestination`; see `docs/web-phone.md` §8 for how to resolve it). Both modes share state, timer, and mute controls; the timer starts at answer, and mute is expressed with `aria-pressed`.
+
+<details>
+<summary>Screen examples</summary>
+
+![Mode B connection settings expanded, showing SIP URI, masked password, WSS and STUN fields](assets/mode-b-settings.png) ![Mode A in-call dock showing status, timer, hangup and mute](assets/mode-a-incall.png)
+
+The mode A screenshot is produced from a fake `config.js` and in-memory state; it shows layout only and is not audio evidence from a real call; voice evidence comes from six separate live retests.
+
+</details>
+
+## Configuration and Credential Boundary
+
+Copy the sample and fill it in manually: `cp web_voice/static/config.js.example web_voice/static/config.js`. Copying without completing all four fields still results in mode B. This applies only to localhost and trusted internal networks; opening over `http://` on a LAN IP is still a non-secure context, so the page is view-only and cannot place calls (see `docs/web-phone.md` §5). A public web root must not contain `config.js`, so public users enter credentials on the page.
+
+| Field | Required | Description |
+|---|---|---|
+| `sipUri` | Yes | SIP account URI, e.g. `sip:user@example.invalid` |
+| `password` | Yes | SIP password, entered manually, never committed |
+| `wssUrl` | Yes | WSS URL, e.g. `wss://sip.example.invalid:8081` |
+| `destination` | Yes | Destination URI, e.g. `sip:echo@example.invalid` |
+| `stunUrl` | No | Used as `iceServers` when present |
+
+`config.js` is not committed, not placed in a public web root, and not copied into documents or logs. In mode B credentials live only in memory and disappear on reload; they are never written to localStorage, URLs, console, or logs. Call `JsSIP.debug.disable()` before creating any JsSIP object so debug output cannot print settings.
+
+## Architecture
+
+Browser uses vendored JsSIP to reach the WSS endpoint provided by the SIP server; there is no server-side settings API.
+
+```mermaid
+flowchart LR
+    Browser -- WSS --> SIP["SIP server (WSS endpoint)"]
+```
+
+## Known Limitations
+
+<details>
+<summary>Missing greeting: the welcome.wav behavior in Chrome and Edge</summary>
+
+When the destination PBX plays a greeting, Chrome and Edge miss it: the `welcome.wav` is played immediately after `Answer()` and lasts only about three seconds, while Chrome and Edge, as the ICE controlling endpoint, still wait about 2.7–3.0 seconds to nominate after a candidate pair becomes usable (see the [debugging record](docs/web-phone-welcome-debugging.md)). Later audio is normal. Firefox is unaffected. This is browser-side nomination delay and remains unfixed without affecting the call itself.
+
+</details>
+
+## Files
+
+```text
+web_voice/static/
+├── index.html                   # shell
+├── app.js                       # mode detection, state, DOM, SIP
+├── style.css                    # styling
+├── config.js.example            # settings sample
+├── vendor/jssip.min.js          # vendored JsSIP
+└── images/voice-background.svg  # local background
+assets/
+├── mode-b-settings.png          # mode B screenshot
+└── mode-a-incall.png            # mode A screenshot
+```
+
+## Further Reading
+
+- [`docs/web-phone.md`](docs/web-phone.md): current behavior, deployment invariants, security model, and error contract.
+- [`docs/web-phone-welcome-debugging.md`](docs/web-phone-welcome-debugging.md): five rounds of measurements and conclusions about `welcome.wav`; a research record whose raw tools and timelines are local working files, not published with the repo.
+- [`CHANGELOG.md`](CHANGELOG.md): change history, including removed legacy architecture and acceptance records; behavior and contracts are defined by [`docs/web-phone.md`](docs/web-phone.md).
+
+## License
+
+This project is licensed under AGPL-3.0; see [`LICENSE`](LICENSE). Vendored JsSIP 3.13.9 is MIT, with its license header retained.

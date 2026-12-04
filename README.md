@@ -1,64 +1,105 @@
+[繁體中文](README.md) · [English](README.en.md)
+
 # sip-web-phone
 
-Web SIP Phone：純靜態瀏覽器 SIP 話機。前端用 vendored JsSIP 3.13.9（MIT，不依賴 CDN）
-直連 SIP over WSS；沒有後端、沒有 build 步驟，靜態檔直接 serve 即可。
+`sip-web-phone` 是純靜態的瀏覽器 SIP 話機：瀏覽器直接以 WSS 連到 SIP 伺服器完成註冊並撥打 SIP URI 或號碼，通話音訊走 WebRTC／getUserMedia。前端使用 vendored JsSIP 3.13.9（不依賴 CDN），沒有後端、沒有 build 步驟；`web_voice/static/` 就是完整產物，web root 必須指向該目錄，交給任何靜態檔伺服器即可提供服務。
 
-## 現況
+頁面依有無預埋憑證分為兩種用法。模式 A 從本機 `config.js` 讀入四個必填欄位與目的地，進頁面後只需操作主按鈕與靜音；模式 B 不帶預埋值，使用者在頁面上輸入 SIP URI、密碼、WSS 與目的地，憑證只存在記憶體。兩種模式共用狀態、計時與靜音控制。
 
-自 `dial-by-name` 拆出的獨立專案（2026-11-28）。PoC（G0–G3）全綠。
-架構為「純靜態前端＋人工 `config.js`」雙模式；無後端、無 build 步驟。
-完整的使用、部署與驗收說明見 [`docs/web-phone.md`](docs/web-phone.md)。
+實際通話需要自備 SIP 帳號與 WSS 伺服器，並以 HTTPS 或 localhost 開啟頁面；`http://` 的 LAN IP 不是 secure context，只能檢視不能通話。本專案只提供前端靜態檔，不含伺服器端元件或 SIP 帳號。
 
-## 相依邊界
+## 技術棧
 
-- 程式碼不 import `dialname`，不碰 AGI／dialplan／`core.py`。
-- 執行期目的 URI 指向既有 FreePBX `[dbn-main]` → AGI → STT → `decide()`；
-  本專案是 SIP 客戶端，不負責決策邏輯。
+- [JsSIP 3.13.9](https://jssip.net/)（MIT，vendored，不依賴 CDN）：SIP 信令與註冊。
+- [SIP over WSS](https://www.rfc-editor.org/rfc/rfc7118)：瀏覽器與 SIP 伺服器之間的加密 WebSocket 傳輸。
+- [WebRTC／getUserMedia](https://www.w3.org/TR/webrtc/)：通話音訊。
 
-## 本機執行
+## 快速開始
 
 ```bash
 cd web_voice/static
-python3 -m http.server 8765
+python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-開啟 <http://127.0.0.1:8765/>。這只是 stdlib 靜態檔伺服器，不是應用 server。
+開啟 `http://127.0.0.1:8765/`。
 
-## 設定
+`index.html` 以 `/` 開頭的 URL 路徑載入資源（`/style.css`、`/app.js`、`/vendor/jssip.min.js`），web root 必須是 `web_voice/static/`；掛在 `/phone/` 之類子路徑會 404。`--bind 127.0.0.1` 限制只在本機監聽，預設 `0.0.0.0` 會讓同網段讀到 `config.js`。
 
-複製範本後填入 SIP 帳密：
+模式 B 需自備 SIP 帳號與 WSS 伺服器，否則頁面只能檢視、不能通話。
 
-```bash
-cp web_voice/static/config.js.example web_voice/static/config.js
+## 兩種 UI 模式
+
+模式由 `app.js` 讀取 `window.WEB_PHONE_CONFIG` 後判定：`sipUri`、`password`、`wssUrl`、`destination` 四欄皆為非空字串，且 `stunUrl` 為空值或字串時，使用模式 A（兩鍵）；只要其中任一條件不成立（含 `config.js` 不存在、缺欄或留空），就使用模式 B（完整撥盤）。下表「畫面」欄以 `數量 + 元素種類` 標出該模式的 DOM 元素計數，供無障礙（a11y）與驗收對照。
+
+| 情境             | 模式        | 畫面                                                                                   |
+| ---------------- | ----------- | -------------------------------------------------------------------------------------- |
+| 已預埋完整設定   | A：兩鍵     | `0 input`／`2 buttons`／`1 audio`；單一卡片與單一 dock，目的地只顯示「目的地已設定」   |
+| 無預埋或未填完整 | B：完整撥盤 | `5 input`／`16 buttons`／`5 label`／`1 details`／`1 audio`；撥盤、退格、清除與連線設定 |
+
+模式 B 的目的地接受完整 SIP URI（原樣使用），或 0–9 組成、可含開頭 `+` 的裸號碼；裸號碼以 SIP 帳號 URI 的 host（含 port）補成 `sip:<號碼>@<host>`，不猜 WSS host；其他格式會在目的欄顯示錯誤並聚焦該欄（錯誤 key `invalidDestination`，處理方式見 `docs/web-phone.md` §8）。兩模式共用狀態、計時與靜音控制；計時自接通起算，靜音以 `aria-pressed` 表達。
+
+<details>
+<summary>畫面範例</summary>
+
+![模式 B 連線設定展開，顯示 SIP URI、密碼遮罩、WSS 與 STUN 欄位](assets/mode-b-settings.png) ![模式 A 通話中 dock，顯示狀態、計時、掛斷與靜音](assets/mode-a-incall.png)
+
+模式 A 截圖由假 `config.js` 與記憶體狀態產生，僅展示版面，不是實際通話的語音證據；語音證據另有六通 live 複測。
+
+</details>
+
+## 設定與憑證邊界
+
+複製範本後手動填入：`cp web_voice/static/config.js.example web_voice/static/config.js`。只複製而未填滿四欄仍為模式 B。此方式僅適用本機（localhost）與可信內網；若用 `http://` LAN IP 開啟，瀏覽器仍視為非 secure context，只能檢視、不能通話（見 `docs/web-phone.md` §5）。公網 web root 不得放置 `config.js`，公網由使用者在頁面輸入憑證。
+
+| 欄位          | 必填 | 說明                                            |
+| ------------- | ---- | ----------------------------------------------- |
+| `sipUri`      | 是   | SIP 帳號 URI，例如 `sip:user@example.invalid`   |
+| `password`    | 是   | SIP 密碼，人工填入，不入版控                    |
+| `wssUrl`      | 是   | WSS 位址，例如 `wss://sip.example.invalid:8081` |
+| `destination` | 是   | 目的 URI，例如 `sip:echo@example.invalid`       |
+| `stunUrl`     | 否   | 有值時作為 `iceServers`                         |
+
+`config.js` 不入版控、不進公網 web root、不進文件與日誌。模式 B 的帳密只存在記憶體，重新載入即消失；不進 localStorage、URL、console 或日誌。建立 JsSIP 物件前呼叫 `JsSIP.debug.disable()`，避免 debug 列印設定。
+
+## 架構
+
+瀏覽器以 vendored JsSIP 透過 WSS 連至 SIP 伺服器提供的 WSS 端點；沒有 server 端設定 API。
+
+```mermaid
+flowchart LR
+    Browser -- WSS --> SIP["SIP server (WSS endpoint)"]
 ```
 
-`config.js` 由人工建立、已列入 `.gitignore`，**不入版控**。範本欄位：
-`sipUri`、`password`、`wssUrl`、`destination`、`stunUrl`（選填）。
+## 已知限制
 
-## 雙模式
+<details>
+<summary>開場語缺失：Chrome／Edge 的 welcome.wav 現象</summary>
 
-| `config.js` | 模式 | 畫面 |
-|---|---|---|
-| 存在 | 兩鍵 | `0 input`／`2 buttons`／`1 audio`；單一通話卡＋單一 dock，動態 H1、目的地「已設定」、通話計時、開始／掛斷＋靜音；憑證來自 `config.js` |
-| 不存在 | 完整撥盤 | `5 input`／`16 buttons`／`5 label`／`1 details`；撥盤＋退格＋清除、SIP URI／密碼／WSS／目的 URI（自備 SIP 帳密） |
+當目的端 PBX 會播放開場語時，Chrome／Edge 會錯過它：開場語在 `Answer()` 後立即播放、只有約 3 秒，而 Chrome／Edge 身為 ICE controlling 端，在 candidate-pair 已可用後仍等約 2.7–3.0 秒才提名（機制與量測見[除錯紀錄](docs/web-phone-welcome-debugging.md)）。後段語音正常，Firefox 無此現象。此為瀏覽器端提名延遲，未修復，不影響通話本身。
 
-- 模式 B 的撥盤與退格在游標位置插入／刪除，選取時取代選取。目的地接受完整 SIP URI（原樣使用），
-  或 0–9 組成（可有開頭 `+`）的裸號碼；裸號碼會以 SIP 帳號 URI 的 host（含 port）補成
-  `sip:<號碼>@<host>`，例如 `sip:alice@pbx.example.com` 加 `710` → `sip:710@pbx.example.com`。
-  不猜 WSS host、不新增目的 domain 欄位，其他格式顯示 `invalidDestination`。
-- 兩模式共用同一組狀態、計時與靜音控制：`role="timer"` 從接通起算，靜音以 `aria-pressed` 表達。
-- Active call dock：desktop 模式 B 是 sticky 頂欄，模式 A 在卡片下方；≤900px 兩模式都改成 fixed 底部，
-  顯示狀態、目的地摘要、計時、掛斷與靜音，並以 `visualViewport` 避開軟鍵盤。
-- 非安全來源（LAN `http://`）載入即擋下：primary disabled、顯示原因，不建立 UA、不要求麥克風。
-- UI 驗收與 52 張截圖矩陣見 [`docs/web-phone.md`](docs/web-phone.md) §6.7～§6.9；
-  六通實機語音（AC-13）複測與獨立驗收 PASS。`welcome.wav` 開場語為已知問題，見下節。
+</details>
 
-## 已知問題
+## 檔案
 
-- **Chrome／Edge 聽不到 PBX 開場語 `welcome.wav`**：Chrome／Edge 身為 ICE controlling 端，在 candidate-pair 已可用後仍等約 3 秒才提名（Firefox 約 63ms），因此錯過 `Answer()` 後立即播放的約 3 秒開場語；後段語音正常。這是瀏覽器端提名延遲，與 PBX 設定及受話號碼無關，**未修復**，不影響通話本身，也不影響 AC-13。詳見 [`docs/web-phone.md`](docs/web-phone.md) §8.1。
+```text
+web_voice/static/
+├── index.html                   # shell
+├── app.js                       # 模式判定、狀態、DOM、SIP
+├── style.css                    # 樣式
+├── config.js.example            # 設定範本
+├── vendor/jssip.min.js          # vendored JsSIP
+└── images/voice-background.svg  # 本地背景
+assets/
+├── mode-b-settings.png          # 模式 B 截圖
+└── mode-a-incall.png            # 模式 A 截圖
+```
 
-## 部署注意
+## 延伸文件
 
-- 公網 web root **不得放 `config.js`**；公網固定為完整撥盤模式（使用者自備帳密）。
-- 內網以 `http://LAN IP` 開啟時非安全上下文，`getUserMedia` 被拒、無法通話；
-  可通話範圍限 `127.0.0.1` 本機（或 HTTPS 來源）。
+- [`docs/web-phone.md`](docs/web-phone.md)：現行行為、部署不變量、安全模型與錯誤契約。
+- [`docs/web-phone-welcome-debugging.md`](docs/web-phone-welcome-debugging.md)：`welcome.wav` 的五輪量測與結論；研究紀錄，原始工具與時間軸為本機工作檔，不隨 repo 發佈。
+- [`CHANGELOG.md`](CHANGELOG.md)：變更歷史，含已移除舊架構與驗收紀錄；行為與契約以 [`docs/web-phone.md`](docs/web-phone.md) 為準。
+
+## 授權
+
+本專案以 AGPL-3.0 授權，全文見 [`LICENSE`](LICENSE)；vendored JsSIP 3.13.9 為 MIT，授權標頭隨套件保留。

@@ -3,10 +3,11 @@
 //   cp config.js.example config.js
 // config.js 由人工建立、已列入 .gitignore，**不得入版控**（含 SIP 憑證）。
 //
-// 模式由 config.js 是否存在決定：
-//   有 config.js → 兩鍵模式（0 input／2 buttons，憑證來自本檔）
-//   無 config.js → 完整撥盤模式（使用者在畫面上自備 SIP URI／密碼等）
-// 公網部署的 web root 不得放 config.js，因此公網固定為完整撥盤模式。
+// 模式由四個必填欄位是否皆為非空字串決定：
+//   sipUri／password／wssUrl／destination 完整 → 模式 A（0 input／2 buttons，憑證來自本檔）
+//   缺檔或任一欄位空白 → 模式 B（完整撥盤，使用者在畫面上自備 SIP URI／密碼等）
+// 公網部署的 web root 不得放 config.js，因此公網固定為模式 B。
+// 只複製本範本而未填值仍為模式 B。
 window.WEB_PHONE_CONFIG = {
   sipUri: "",        // 例：sip:user@iptel.org
   password: "",      // 人工填入，不入版控

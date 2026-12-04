@@ -1,16 +1,18 @@
 # Chrome／Edge `welcome.wav` 開場語除錯紀錄
 
+> 前提：目的端必須是會在 `Answer()` 後播放約 3 秒 `welcome.wav` 的 PBX；目的端不播開場語時，本文描述的現象不成立。
 > 日期：2026-11-30 ～ 2026-12-01
-> 狀態：**已知限制，未修復**；Phase 3 結案為 `CLOSED — diagnosed and documented, not fixed`。
-> 用途：供日後查閱完整除錯過程與證據。`README.md`「已知問題」與 `docs/web-phone.md` §8.1 只記現況結論，
+> 狀態：**已知限制，未修復**；Phase 3（本問題的調查階段）結案為 `CLOSED — diagnosed and documented, not fixed`。
+> 用語：AC-13 指六通 live 與獨立驗收契約（見 `CHANGELOG.md` 2026-11-30）；`Wait(1)` 是先前授權（見 `CHANGELOG.md` 2026-11-30）、必要時可加在 `Answer()` 與播放之間的 dialplan 延遲。
+> 用途：供日後查閱推論過程與結論；原始量測、工具與時間軸為本機工作檔，不隨 repo 發佈。`README.md`「已知限制」與 `docs/web-phone.md` §9 只記現況結論，
 > 本檔記錄過程、量測數字、假說演變與排除依據。
 
 ---
 
 ## 1. 症狀
 
-- Chrome／Edge（新舊兩版前端皆然）錯過 PBX 在 `Answer()` 後立即播放的約 3 秒 `welcome.wav`；
-  Firefox 新舊兩版都聽得到。
+- 當目的端 PBX 在 `Answer()` 後立即播放約 3 秒 `welcome.wav` 時，Chrome／Edge（早期 Python-server 版與現行純靜態版皆然，見 `CHANGELOG.md` 2026-11-28）會錯過它；
+  Firefox 兩版都聽得到。
 - 後段語音（`retry.wav`、轉接播音）三瀏覽器正常，通話本身可用。
 - 已排除：不是 UI 回歸、不是 PBX 沒播、不是 autoplay 阻擋、不是 `srcObject` 掛載競態、不是 codec 差異。
 
@@ -20,9 +22,11 @@
 - 本機 `config.js`（gitignored）指向 `wss://sip.iptel.org:8081`，目的地為 iptel 上的 SIP URI／echo。
 - 調查期間**未改 production code、未改 dialplan**；所有 instrument 都以注入方式進行。
 
+> 本紀錄保留 `iptel.org` 作為公共測試服務名稱（非憑證或個人識別資訊）；若需完全去識別化，§2／§4.5／§5／§9 的 host 值與「iptel gateway／iptel 特異」推論須一併改寫為通用描述（待核查）。
+
 ## 3. 方法與工具
 
-- 方法：`diagnosing-bugs` 技能——先建立會對確切症狀亮紅燈的 feedback loop，再排序測試假說。
+- 方法：先做出一組會對症狀顯示 RED、對正常顯示 GREEN 的量測（feedback loop），再依優先順序測試假說；`diagnosing-bugs` 技能僅為當時採用的工作流程。
 - `hitl-loop.sh`：human-in-the-loop 通話收集（支援通話標籤）；後期改用 `playwright-cli` 自動化注入、
   撥打、掛起並取回 `__P3.dump()`。
 - `probe.js`：以 `[DEBUG-p3]` 標記記錄 `track`、`track.unmute`、`srcObject.set`、`firstEnergy`、
@@ -30,6 +34,10 @@
 - `analyze.py`：轉成 RED／GREEN 判定與 ICE 時序表。
 - 安全邊界：只記時間差與布林／枚舉；`setPcPatch` 只記 key 不記 value；SDP 摘要不含 IP 或全文；
   不讀取、不打印憑證與號碼。
+
+> `__P3.dump()`、`setPcPatch`、`[DEBUG-p3]` 為本機 probe 的注入鉤子／除錯開關；原始工具不隨 repo 發佈，故本文只記錄其輸出與角色。
+
+> 假說索引：H1–H7 的原始定義未隨 repo 提供（待核查）；本文保留 H2／H3／H6／H7 在推論中的角色，請對照各輪判讀。
 
 ---
 
@@ -40,7 +48,7 @@
 | 量測 | Chrome | Edge | Firefox |
 |---|---|---|---|
 | `track → unmute` | 3804ms | 3780ms | 1130ms（基線） |
-| `track → srcObject`（真正 stream） | 6ms | 5ms | 4ms |
+| `track → srcObject`（實際音訊 stream） | 6ms | 5ms | 4ms |
 | `connected → unmute` | 274ms | 269ms | 278ms |
 | autoplay 拒絕（`NotAllowedError`） | 0 | 0 | 0 |
 
@@ -58,7 +66,7 @@
 | `pc.connected → unmute` | 262ms | 265ms |
 
 判讀：Chrome 的 ICE 收集與連線反而更快 → H6 排除。約 3 秒落在 `ice.connected → pc.connected`。
-因 `pc.connectionState=connected` 同時包含 ICE 與 DTLS，當時推定為 DTLS handshake，新增 H7。
+因 `pc.connectionState=connected` 同時包含 ICE 與 DTLS，當時推定為 DTLS handshake，新增 H7（此推定於 4.3 被推翻，見下節）。
 
 ### 4.3 第三輪：`getStats()` 拆分階段（2026-11-30，決定性）
 
@@ -97,7 +105,7 @@
 - local SDP：`iceLite=false`、`setup=actpass`；remote SDP：`iceLite=true`、`setup=active`。
 - `t=6551` ice.connected → `t=6589` pair `prflx→host` succeeded+writable → `t=9290` 回 in-progress
   （+2701ms）→ `t=9590` nominated（**+3001ms**）→ `t=9903` DTLS connected（+313ms）→ `t=10178` unmute（+275ms）。
-- 提名後 pair 以約 2.4–2.7s 週期在 `succeeded ↔ in-progress` 震盪，為瀏覽器本地 check／consent 節奏。
+- 提名前的空轉期：pair 在 `succeeded` 後約 2.7s 回到 `in-progress`，為瀏覽器本地 check／consent 節奏（見上方 `t=6589 → t=9290 → t=9590` 時間軸）；原始 pair 快照不隨 repo 發佈，此處只記單次可見的變化。
 
 單一變數：換目的地（echo）：
 
@@ -116,7 +124,7 @@
    每次都是被更細的 instrument 推翻前一層推定。
 2. **DTLS 角色校正**：remote `setup=active` 代表對端是 DTLS client、瀏覽器是 server（RFC 5763 §5／§7.1）；
    這不影響 ICE controlling role（RFC 8445 §6.1.1）。
-3. **PBX 唯讀查證**（`ssh asterisk@my-ipbx2025`）：
+3. **PBX 唯讀查證**（ssh 至測試 PBX，帳號與主機已去識別化）：
 
    | 項目 | 結果 |
    |---|---|
@@ -132,9 +140,9 @@
 
 4. **ICE 對端其實是 iptel gateway**：本機 WSS 是 `wss://sip.iptel.org:8081`，PBX 只是 SIP 下游；
    PBX 的 ICE／DTLS 設定不在 ICE 路徑上。
-5. **PJSIP 線索排除**：`pj_ice_sess_options.nominated_check_delay`（trickle 時走 regular nomination，預設 400ms）
+5. **PJSIP 線索排除**：`pj_ice_sess_options.nominated_check_delay`（trickle 時走 regular nomination，預設 400ms，來源待核查）
    是 **controlling 端**參數；remote 為 ice-lite（必為 controlled），controlling 端是 Chrome 自己，故此線索不適用。
-6. **Chromium issue 576097091**（first ICE connectivity check 被延後 2.1–3.5s）與 3000ms 量級一致，
+6. **Chromium issue 576097091**（first ICE connectivity check 被延後 2.1–3.5s，來源待核查）與 3000ms 量級一致，
    但回報情境是 TCP pair，且無一手來源給出本專案的定量影響，屬支持性線索而非定論。
 7. **自動化陷阱**：`playwright-cli` 的 `addInitScript` 在 DOM 建立前執行，probe 必須把 DOM hooks 延後到
    `DOMContentLoaded`，否則 `probe.ready` 與 click 監聽不會安裝。
@@ -151,7 +159,7 @@
 - 判定：瀏覽器端 controlling nomination 延遲；確切內部計時器仍無一手來源證實。
 - 狀態：**已知限制，未修復**；不影響通話本身，也不影響 AC-13（六通 live 與獨立驗收維持 PASS）。
 
-## 7. 為什麼不套用授權的 `Wait(1)`
+## 7. 為什麼最終沒有套用 `Wait(1)`
 
 - 實測第一個可播放音訊在 `track` 後約 **3.5–3.9 秒**；welcome 約 3 秒。`Wait(1)` 預期仍錯過大部分。
 - `Wait(3)` 可能讓 Chrome 聽到，但 Firefox 會多聽約 3 秒靜音，與「Firefox 無回歸」門檻衝突。
@@ -162,33 +170,9 @@
 
 ## 8. 證據索引
 
-| 類型 | 路徑 |
-|---|---|
-| 最終判定 | `.plan/acceptance/PHASE-3.md` |
-| 假說與五輪明細 | `.plan/phase3/hypotheses.md` |
-| 工具 | `.plan/phase3/probe.js`、`.plan/phase3/hitl-loop.sh`、`.plan/phase3/analyze.py` |
-| 原始時間軸 | `.plan/phase3/captures/*.json`（含 `chrome-20261201-093352.json`、`chrome-echo-20261201-094130.json`） |
-| 背景研究 | `.plan/research/phase3-browser-media.md`、`.plan/research/phase3-ice-nomination.md` |
-| 派工紀錄 | `.plan/ui-dispatch-log.md`（`PH3-*` 系列） |
-| 現況摘要 | `README.md`「已知問題」、`docs/web-phone.md` §8.1 |
+原始量測、工具與時間軸為本機工作檔，不隨 repo 發佈。
 
-## 9. 重現方式
-
-```bash
-# 靜態分析既有時間軸（需有 firefox 基線）
-python3 .plan/phase3/analyze.py --dir .plan/phase3/captures --baseline firefox
-
-# 工具靜態檢查
-node --check .plan/phase3/probe.js
-bash -n .plan/phase3/hitl-loop.sh
-python3 -m py_compile .plan/phase3/analyze.py
-```
-
-手動收集：`bash .plan/phase3/hitl-loop.sh chrome`，貼上更新後的 `probe.js`，通話後 `__P3.save()`。
-自動化收集：`playwright-cli` 以 `page.addInitScript({ path: '.plan/phase3/probe.js' })` 注入，
-點 `button.primary` 撥打、等待、再點掛起，以 `__P3.save()` 的下載事件存檔。
-
-## 10. 尚未解決
+## 9. 尚未解決
 
 - 兩通對端都是 iptel 的 ice-lite gateway，因此只排除「iptel 內部特定號碼」，尚未排除
   「iptel gateway 特有的回應節奏」。

@@ -10,3 +10,8 @@ web_voice/static/config.js.iptel
 
 # 計畫與交接文件（本機工作檔，不入版控）
 .plan/
+
+.agents/
+.omp/
+.opencode/
+.playwright-cli/
