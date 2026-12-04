@@ -15,3 +15,5 @@ web_voice/static/config.js.iptel
 .omp/
 .opencode/
 .playwright-cli/
+design-previews/
+skills-lock.json

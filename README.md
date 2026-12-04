@@ -1,5 +1,7 @@
 [繁體中文](README.md) · [English](README.en.md)
 
+![sip-web-phone 封面：深墨底與陶土金波形，瀏覽器直連 SIP 的純靜態網頁式話機](assets/cover.png)
+
 # sip-web-phone
 
 `sip-web-phone` 是純靜態的瀏覽器 SIP 話機：瀏覽器直接以 WSS 連到 SIP 伺服器完成註冊並撥打 SIP URI 或號碼，通話音訊走 WebRTC／getUserMedia。前端使用 vendored JsSIP 3.13.9（不依賴 CDN），沒有後端、沒有 build 步驟；`web_voice/static/` 就是完整產物，web root 必須指向該目錄，交給任何靜態檔伺服器即可提供服務。

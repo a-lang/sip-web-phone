@@ -1,5 +1,7 @@
 [繁體中文](README.md) · [English](README.en.md)
 
+![sip-web-phone cover: terracotta and gold waveform on dark ink — a static browser SIP phone](assets/cover.png)
+
 # sip-web-phone
 
 `sip-web-phone` is a static browser SIP phone: the browser connects directly to a SIP server over WSS to register and place calls to a SIP URI or number, with call audio carried over WebRTC/getUserMedia. The frontend uses vendored JsSIP 3.13.9 (no CDN); there is no backend and no build step. `web_voice/static/` is the complete artifact — point the web root at that directory and any static file server can serve it.
