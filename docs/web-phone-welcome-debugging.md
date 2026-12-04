@@ -3,7 +3,7 @@
 > 前提：目的端必須是會在 `Answer()` 後播放約 3 秒 `welcome.wav` 的 PBX；目的端不播開場語時，本文描述的現象不成立。
 > 日期：2026-11-30 ～ 2026-12-01
 > 狀態：**已知限制，未修復**；Phase 3（本問題的調查階段）結案為 `CLOSED — diagnosed and documented, not fixed`。
-> 用語：AC-13 指六通 live 與獨立驗收契約（見 `CHANGELOG.md` 2026-11-30）；`Wait(1)` 是先前授權（見 `CHANGELOG.md` 2026-11-30）、必要時可加在 `Answer()` 與播放之間的 dialplan 延遲。
+> 用語：AC-13 指六通 live 與獨立驗收契約（2026-11-30）；`Wait(1)` 是先前授權（2026-11-30）、必要時可加在 `Answer()` 與播放之間的 dialplan 延遲。
 > 用途：供日後查閱推論過程與結論；原始量測、工具與時間軸為本機工作檔，不隨 repo 發佈。`README.md`「已知限制」與 `docs/web-phone.md` §9 只記現況結論，
 > 本檔記錄過程、量測數字、假說演變與排除依據。
 
@@ -11,7 +11,7 @@
 
 ## 1. 症狀
 
-- 當目的端 PBX 在 `Answer()` 後立即播放約 3 秒 `welcome.wav` 時，Chrome／Edge（早期 Python-server 版與現行純靜態版皆然，見 `CHANGELOG.md` 2026-11-28）會錯過它；
+- 當目的端 PBX 在 `Answer()` 後立即播放約 3 秒 `welcome.wav` 時，Chrome／Edge（早期 Python-server 版與現行純靜態版皆然，2026-11-28）會錯過它；
   Firefox 兩版都聽得到。
 - 後段語音（`retry.wav`、轉接播音）三瀏覽器正常，通話本身可用。
 - 已排除：不是 UI 回歸、不是 PBX 沒播、不是 autoplay 阻擋、不是 `srcObject` 掛載競態、不是 codec 差異。

@@ -122,5 +122,4 @@ cp web_voice/static/config.js.example web_voice/static/config.js
 
 - [`../README.md`](../README.md)：入門說明與快速開始。
 - [`web-phone-welcome-debugging.md`](web-phone-welcome-debugging.md)：`welcome.wav` 的研究紀錄與量測結論。
-- [`../CHANGELOG.md`](../CHANGELOG.md)：變更歷史。
 - [`../LICENSE`](../LICENSE)：AGPL-3.0 授權全文。

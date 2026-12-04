@@ -97,7 +97,6 @@ assets/
 
 - [`docs/web-phone.md`](docs/web-phone.md): current behavior, deployment invariants, security model, and error contract.
 - [`docs/web-phone-welcome-debugging.md`](docs/web-phone-welcome-debugging.md): five rounds of measurements and conclusions about `welcome.wav`; a research record whose raw tools and timelines are local working files, not published with the repo.
-- [`CHANGELOG.md`](CHANGELOG.md): change history, including removed legacy architecture and acceptance records; behavior and contracts are defined by [`docs/web-phone.md`](docs/web-phone.md).
 
 ## License
 

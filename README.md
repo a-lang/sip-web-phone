@@ -97,7 +97,6 @@ assets/
 
 - [`docs/web-phone.md`](docs/web-phone.md)：現行行為、部署不變量、安全模型與錯誤契約。
 - [`docs/web-phone-welcome-debugging.md`](docs/web-phone-welcome-debugging.md)：`welcome.wav` 的五輪量測與結論；研究紀錄，原始工具與時間軸為本機工作檔，不隨 repo 發佈。
-- [`CHANGELOG.md`](CHANGELOG.md)：變更歷史，含已移除舊架構與驗收紀錄；行為與契約以 [`docs/web-phone.md`](docs/web-phone.md) 為準。
 
 ## 授權
 
