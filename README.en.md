@@ -79,6 +79,8 @@ flowchart LR
 
 Calls still work normally: audio after the greeting is fine, and hearing the greeting is not a sign of whether the call succeeded. This limitation is not fixed; use Firefox if you need to hear the greeting. Technical details and measurements are in the [debugging record](docs/web-phone-welcome-debugging.md).
 
+**Outbound calls only; incoming calls cannot be answered.** After registration, the page only places a call to the configured or entered destination; there is no incoming-call handling or answer flow. See [behavior and deployment notes](docs/web-phone.md) §1.
+
 ## Files
 
 ```text

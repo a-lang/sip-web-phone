@@ -17,3 +17,4 @@ web_voice/static/config.js.iptel
 .playwright-cli/
 design-previews/
 skills-lock.json
+.worktree/
