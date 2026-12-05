@@ -61,7 +61,7 @@ cp web_voice/static/config.js.example web_voice/static/config.js
 
 `config.js` 不入版控、不進公網 web root、不進文件與日誌；需要分享或排查時一律用假值重現，不附上真實檔案。模式 B 的帳密只存在記憶體，重新載入即消失；建立 JsSIP 前會關閉除錯輸出，避免設定被印出。
 
-頁面偏好（主題 Paper／Industrial、語言 繁體中文／English）與通話無關：只寫入瀏覽器 `localStorage` 的 `swp.theme`／`swp.lang`，**絕不存放憑證**。偏好列在 `#app` 外、使用 `<select>`，不計入 README 的 DOM 契約。兩主題各有完整 stylesheet：`style.css`（Paper，來自 `main`）與 `style.industrial.css`（Industrial，來自 `improve-ui` 分支）；共用樣式變動時兩份都要同步。切換語言只更新既有 DOM 的文字，不重建輸入欄，因此輸入值與通話狀態會保留；憑證仍只在記憶體。
+頁面偏好（主題 Paper／Industrial、語言 繁體中文／English）與通話無關：只寫入瀏覽器 `localStorage` 的 `swp.theme`／`swp.lang`，**絕不存放憑證**。偏好列在 `#app` 外、使用 `<select>`，不計入 README 的 DOM 契約。兩主題各有完整 stylesheet：`style.css`（Paper，來自 `main`）與 `style.industrial.css`（Industrial，來自 `improve-ui` 分支）；共用樣式變動時兩份都要同步。偏好列本身另有 `style.prefs.css`，以主題 CSS 變數自動跟色，並用 `[data-theme]` 分別呈現紙感／拉絲金屬質感，因此不需修改兩份主題檔。切換語言只更新既有 DOM 的文字，不重建輸入欄，因此輸入值與通話狀態會保留；憑證仍只在記憶體。
 
 ## 5. 可通話來源
 

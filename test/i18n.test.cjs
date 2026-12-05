@@ -32,6 +32,19 @@ test("I18N.en 存在", () => {
   assert.ok(EN, "I18N.en 必須存在（Step 4b 補上）");
 });
 
+test("prefs ARIA 文案：兩語系都有非空 themeAria 與 langAria", () => {
+  [
+    ["zh-Hant", ZHS],
+    ["en", EN],
+  ].forEach(([code, dict]) => {
+    assert.ok(dict && dict.prefs, `${code}.prefs 必須存在`);
+    assert.equal(typeof dict.prefs.themeAria, "string", `${code}.prefs.themeAria 必須是字串`);
+    assert.ok(dict.prefs.themeAria.length > 0, `${code}.prefs.themeAria 不可為空`);
+    assert.equal(typeof dict.prefs.langAria, "string", `${code}.prefs.langAria 必須是字串`);
+    assert.ok(dict.prefs.langAria.length > 0, `${code}.prefs.langAria 不可為空`);
+  });
+});
+
 test("zh-Hant 與 en 的 leaf path 集合完全相同", () => {
   assert.ok(EN, "I18N.en 必須存在");
   const zhPaths = [...leafPaths(ZHS).keys()].sort();

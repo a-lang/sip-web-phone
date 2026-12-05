@@ -971,6 +971,9 @@
     langSelect.addEventListener("change", (event) => setLang(event.target.value));
   }
 
+  // 初始 aria-label 也跟隨目前語系。
+  applyText();
+
   document.title = TEXT.title;
 
   const rawConfig = window.WEB_PHONE_CONFIG;

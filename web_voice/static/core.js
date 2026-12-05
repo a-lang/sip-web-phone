@@ -90,6 +90,10 @@
         stunUrl: "stun:stun.example.org:3478",
       },
       pad: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"],
+      prefs: {
+        themeAria: "切換主題",
+        langAria: "切換語言",
+      },
       error: {
         required:
           "缺少必填欄位：SIP URI、密碼、WSS URL 與目的 URI 皆為必填。請補齊後再試一次。",
@@ -170,6 +174,10 @@
         stunUrl: "stun:stun.example.org:3478",
       },
       pad: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"],
+      prefs: {
+        themeAria: "Theme",
+        langAria: "Language",
+      },
       error: {
         required:
           "Missing required fields: SIP URI, password, WSS URL, and destination URI are all required. Fill them in and try again.",
