@@ -838,3 +838,7 @@ input:disabled {
     transition-delay: 0ms !important;
   }
 }
+
+/* 統一撥盤 DOM：paper 主題不顯示英文字母列，並讓數字置中。 */
+.key-letters { display: none; }
+.key { display: flex; flex-direction: column; align-items: center; justify-content: center; }

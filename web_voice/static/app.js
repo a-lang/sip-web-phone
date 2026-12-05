@@ -11,155 +11,57 @@
 (() => {
   "use strict";
 
-  // 唯一文案來源：所有使用者可見文字都從這裡取。
-  const TEXT = {
-    title: "語音撥號",
-    eyebrow: "WEB PHONE",
-    callSubtitle: "一通電話，即刻開始。",
-    dialerTitle: "開始一通電話",
-    dialerSubtitle: "輸入目的 URI，或使用下方撥盤。",
-    settingsTitle: "連線設定",
-    privacy: "憑證僅存在於此頁面，重新整理即清除。",
-    heading: {
-      idle: "準備通話",
-      registering: "正在註冊",
-      dialing: "正在撥打",
-      inCall: "通話中",
-      ended: "通話已結束",
-      failed: "通話失敗",
-    },
-    status: {
-      idle: "待命",
-      registering: "註冊中",
-      dialing: "撥號中",
-      inCall: "通話中",
-      muted: "靜音中",
-      ended: "已結束",
-      failed: "失敗",
-    },
-    action: {
-      start: "開始撥打",
-      hangup: "掛斷",
-      mute: "靜音",
-      unmute: "取消靜音",
-      backspace: "退格",
-      clear: "清除",
-    },
-    timer: {
-      idle: "--:--",
-      label: "通話計時",
-    },
-    dockLabel: "通話控制",
-    destinationSummary: "目的地已設定",
-    destinationEmpty: "尚未設定目的地",
-    fields: {
-      sipUri: "SIP URI",
-      password: "密碼",
-      wssUrl: "WSS URL",
-      destination: "目的 URI／號碼",
-      stunUrl: "STUN URL（選填）",
-    },
-    hints: {
-      sipUri: "sip:user@example.org",
-      password: "",
-      wssUrl: "wss://sip.example.org:8081",
-      destination: "sip:echo@example.org 或 710",
-      stunUrl: "stun:stun.example.org:3478",
-    },
-    pad: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"],
-    error: {
-      required:
-        "缺少必填欄位：SIP URI、密碼、WSS URL 與目的 URI 皆為必填。請補齊後再試一次。",
-      invalidSipUri:
-        "SIP URI 格式無效：需以 sip: 或 sips: 開頭，並包含非空的帳號與主機，且不得有空白。請修正 SIP URI 後再試一次。",
-      invalidWssUrl:
-        "WSS URL 格式無效：需為 wss:// 開頭的完整網址。請修正 WSS URL 後再試一次。",
-      invalidDestination:
-        "目的 URI 無效：請輸入完整 SIP URI（例如 sip:user@example.org），或 0–9 組成的號碼（可有開頭 +，例如 710、+886912345678）。不可含空白或其他符號。請修正後再試一次。",
-      authFailed:
-        "註冊認證失敗：伺服器拒絕了帳號或密碼。請確認 SIP URI 與密碼後再試一次。",
-      registerNetworkFailed:
-        "無法完成註冊：連線 SIP 伺服器失敗。請確認網路與 WSS URL 後再試一次。",
-      destinationFailed:
-        "撥號失敗：目的地拒絕或無法接通。請確認目的 URI 後再試一次。",
-      mediaPermissionDenied:
-        "麥克風權限被拒：瀏覽器未允許使用麥克風。請允許麥克風權限後再試一次。",
-      mediaFailed:
-        "媒體連線失敗：麥克風或網路連線中斷。請確認裝置與網路後再試一次。",
-      libraryMissing:
-        "找不到 JsSIP：通話函式庫未載入。請重新載入頁面；若持續發生，請聯絡管理員。",
-      insecureContext:
-        "非安全連線：此頁面無法使用麥克風。請改用 HTTPS 或 localhost 開啟後再試一次。",
-    },
+  // 核心邏輯與唯一文案來源都在 core.js；app.js 只消費它。
+  const C = window.SWP_CORE;
+  const {
+    REQUIRED_KEYS,
+    FIELD_ERRORS,
+    AUTH_STATUS,
+    AUTH_CAUSES,
+    MEDIA_PERMISSION_CAUSES,
+    MEDIA_CAUSES,
+    PAD_LETTERS,
+    I18N,
+    THEMES,
+    LANGUAGES,
+    t,
+    isModeAConfig,
+    isValidSipUri,
+    sipAccountHost,
+    resolveDestination,
+    isValidWssUrl,
+    validateConfig,
+    classifyRegistrationFailure,
+    classifySessionFailure,
+    formatElapsed,
+  } = C;
+  let lang = document.documentElement.lang === "en" ? "en" : "zh-Hant";
+  let TEXT = I18N[lang];
+  const tr = (path) => t(lang, path);
+
+  // 語言切換只改文字節點與各 view 的重繪，不重建 DOM，輸入值與通話狀態因此保留。
+  const textRefreshers = [];
+  const onTextChange = (fn) => textRefreshers.push(fn);
+  const applyText = () => {
+    TEXT = I18N[lang];
+    document.documentElement.lang = lang;
+    document.title = TEXT.title;
+    document.querySelectorAll("[data-i18n]").forEach((node) => {
+      node.textContent = tr(node.dataset.i18n);
+    });
+    document.querySelectorAll("[data-i18n-ph]").forEach((node) => {
+      node.placeholder = tr(node.dataset.i18nPh);
+    });
+    document.querySelectorAll("[data-i18n-aria]").forEach((node) => {
+      node.setAttribute("aria-label", tr(node.dataset.i18nAria));
+    });
+    textRefreshers.forEach((fn) => fn());
   };
 
   const MEDIA = { audio: true, video: false };
-  const REQUIRED_KEYS = ["sipUri", "password", "wssUrl", "destination"];
   const PHASES = new Set(["idle", "registering", "dialing", "inCall", "ended", "failed"]);
   const BUSY_PHASES = new Set(["registering", "dialing", "inCall"]);
   const CALL_ERROR_ID = "call-error";
-  const FIELD_ERRORS = new Set([
-    "required",
-    "invalidSipUri",
-    "invalidWssUrl",
-    "invalidDestination",
-  ]);
-  const AUTH_STATUS = new Set([401, 403, 407]);
-  const AUTH_CAUSES = new Set(["Authentication Error", "Rejected"]);
-  const MEDIA_PERMISSION_CAUSES = new Set([
-    "User Denied Media Access",
-    "NotAllowedError",
-    "PermissionDeniedError",
-    "SecurityError",
-  ]);
-  const MEDIA_CAUSES = new Set([
-    "WebRTC Error",
-    "Bad Media Description",
-    "RTP Timeout",
-    "Incompatible SDP",
-    "Missing SDP",
-  ]);
-
-  const isModeAConfig = (value) => {
-    if (!value || typeof value !== "object") return false;
-    if (!REQUIRED_KEYS.every((key) => typeof value[key] === "string" && value[key].trim() !== "")) {
-      return false;
-    }
-    return value.stunUrl == null || typeof value.stunUrl === "string";
-  };
-
-  // SIP URI 只做形狀檢查：scheme、非空 user、非空 host，且不含空白。
-  // 完整 SIP URI 原樣使用；裸號碼另外以 SIP 帳號的 host 補成 sip URI。
-  const SIP_URI_PATTERN = /^(sips?):([^@\s]+)@([^\s@]+)$/i;
-  const BARE_NUMBER_PATTERN = /^\+?[0-9]+$/;
-
-  const isValidSipUri = (value) => SIP_URI_PATTERN.test(value);
-
-  // 帳號 URI 已通過 isValidSipUri，取 @ 之後全部作為 host（含 port）。
-  const sipAccountHost = (sipUri) => {
-    const at = sipUri.indexOf("@");
-    return at === -1 ? "" : sipUri.slice(at + 1);
-  };
-
-  // 完整 SIP URI 原樣返回；裸號碼（0–9，可有開頭 +）補上帳號 host 後仍需符合 SIP URI 形狀。
-  // 其他輸入回 null，由 getConfig 顯示 invalidDestination 並在建立 UA 前擋下。
-  const resolveDestination = (value, sipUri) => {
-    if (isValidSipUri(value)) return value;
-    if (!BARE_NUMBER_PATTERN.test(value)) return null;
-    const host = sipAccountHost(sipUri);
-    if (!host) return null;
-    const resolved = `sip:${value}@${host}`;
-    return isValidSipUri(resolved) ? resolved : null;
-  };
-
-  const isValidWssUrl = (value) => {
-    try {
-      const url = new URL(value);
-      return url.protocol === "wss:" && url.hostname !== "";
-    } catch (_) {
-      return false;
-    }
-  };
 
   // 只在安全來源（HTTPS／localhost）且瀏覽器提供 getUserMedia 時才可通話。
   const hasMediaCapture = () =>
@@ -183,6 +85,8 @@
   // 只保留一個 describedby 目標，換錯誤或清除時先移除舊連結。
   const createErrorPresenter = (errorEl) => {
     let described = null;
+    let lastKey = null;
+    let lastTarget = null;
 
     const unlink = () => {
       if (described) described.removeAttribute("aria-describedby");
@@ -191,12 +95,16 @@
 
     const clear = () => {
       unlink();
+      lastKey = null;
+      lastTarget = null;
       errorEl.textContent = "";
       delete errorEl.dataset.error;
     };
 
     const show = (key, target, { focus = true } = {}) => {
       unlink();
+      lastKey = key;
+      lastTarget = target || null;
       errorEl.textContent = TEXT.error[key];
       errorEl.dataset.error = key;
       if (target) {
@@ -207,6 +115,12 @@
       }
     };
 
+    // 語言切換後以同一組 key／target 重寫文案；不搶焦點。
+    const refresh = () => {
+      if (!lastKey) return;
+      show(lastKey, lastTarget, { focus: false });
+    };
+
     // 使用者修正被標記的欄位時，清掉該欄的 invalid 與對應錯誤；
     // 其他欄位的編輯不動目前錯誤，下一次 submit 會重新驗證全部欄位。
     const release = (node) => {
@@ -215,22 +129,7 @@
       clear();
     };
 
-    return { show, clear, release };
-  };
-
-  const classifyRegistrationFailure = (data) => {
-    const status = data && data.response ? data.response.status_code : null;
-    const cause = data ? data.cause : null;
-    if (AUTH_STATUS.has(status) || AUTH_CAUSES.has(cause)) return "authFailed";
-    return "registerNetworkFailed";
-  };
-
-  const classifySessionFailure = (data) => {
-    const cause = data ? data.cause : null;
-    const name = cause && typeof cause === "object" ? cause.name : cause;
-    if (MEDIA_PERMISSION_CAUSES.has(name)) return "mediaPermissionDenied";
-    if (MEDIA_CAUSES.has(name)) return "mediaFailed";
-    return "destinationFailed";
+    return { show, clear, release, refresh };
   };
 
   const statusLine = () =>
@@ -249,17 +148,27 @@
     el("p", {
       className: "timer",
       text: TEXT.timer.idle,
-      attrs: { role: "timer", "aria-live": "off", "aria-label": TEXT.timer.label },
+      attrs: {
+        role: "timer",
+        "aria-live": "off",
+        "data-i18n-aria": "timer.label",
+        "aria-label": TEXT.timer.label,
+      },
     });
 
   // 目的地摘要只放隱私安全文案（不顯示 SIP URI／號碼），由 mode 決定是否傳入。
-  const destinationLine = (text) => el("p", { className: "destination", text });
+  const destinationLine = (text, i18nKey) =>
+    el("p", {
+      className: "destination",
+      text,
+      attrs: i18nKey ? { "data-i18n": i18nKey } : undefined,
+    });
 
   const brand = () => {
     const node = el("div", { className: "brand" });
     node.append(
       el("span", { className: "brand-mark", attrs: { "aria-hidden": "true" } }),
-      el("span", { text: TEXT.title }),
+      el("span", { text: TEXT.title, attrs: { "data-i18n": "title" } }),
     );
     return node;
   };
@@ -271,7 +180,12 @@
   const callDock = ({ statusEl, timerEl, primaryEl, muteEl, destinationEl }) => {
     const dock = el("section", {
       className: "call-dock",
-      attrs: { "aria-label": TEXT.dockLabel, "data-phase": "idle", "data-muted": "false" },
+      attrs: {
+        "data-i18n-aria": "dockLabel",
+        "aria-label": TEXT.dockLabel,
+        "data-phase": "idle",
+        "data-muted": "false",
+      },
     });
     const meta = el("div", { className: "dock-meta" });
     const actions = el("div", { className: "actions" });
@@ -287,7 +201,7 @@
   // 欄位捲到 dock 之上。不支援 visualViewport 時 CSS 只退回 safe-area bottom。
   const setupDockViewport = (stage, dock) => {
     const viewport = window.visualViewport;
-    if (!viewport) return;
+    if (!viewport) return { update() {}, reveal() {} };
     const root = document.documentElement;
     let focused = null;
 
@@ -327,6 +241,7 @@
     viewport.addEventListener("resize", update);
     viewport.addEventListener("scroll", update);
     update();
+    return { update, reveal };
   };
 
   const disableDebug = () => {
@@ -335,14 +250,6 @@
     return true;
   };
 
-  const formatElapsed = (totalSeconds) => {
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-    const pad = (value) => String(value).padStart(2, "0");
-    if (hours > 0) return `${hours}:${pad(minutes)}:${pad(seconds)}`;
-    return `${pad(minutes)}:${pad(seconds)}`;
-  };
 
   // view 層唯一的 call state renderer。所有 UI 都由此渲染，呼叫端不得直接改按鈕或文字。
   const createCallView = ({
@@ -431,7 +338,7 @@
     };
 
     render();
-    return { setPhase, setMuted };
+    return { setPhase, setMuted, render };
   };
 
   // 兩模式共用的通話核心：REGISTER → INVITE → 遠端音訊 → 靜音 → 掛斷 → teardown。
@@ -696,9 +603,9 @@
       attrs: { id: "mode-a-title" },
     });
     intro.append(
-      el("p", { className: "eyebrow", text: TEXT.eyebrow }),
+      el("p", { className: "eyebrow", text: TEXT.eyebrow, attrs: { "data-i18n": "eyebrow" } }),
       titleEl,
-      el("p", { className: "lede", text: TEXT.callSubtitle }),
+      el("p", { className: "lede", text: TEXT.callSubtitle, attrs: { "data-i18n": "callSubtitle" } }),
     );
 
     const statusEl = statusLine();
@@ -719,7 +626,7 @@
       timerEl,
       primaryEl,
       muteEl,
-      destinationEl: destinationLine(TEXT.destinationSummary),
+      destinationEl: destinationLine(TEXT.destinationSummary, "destinationSummary"),
     });
 
     const audioEl = remoteAudio();
@@ -740,6 +647,10 @@
       dockEl: dock,
       primaryEl,
       muteEl,
+    });
+    onTextChange(() => {
+      view.render();
+      errors.refresh();
     });
 
     // 與模式 B 一致：建立時即擋下非安全來源，避免使用者點擊後才失敗。
@@ -781,9 +692,17 @@
     });
     const panelHeading = el("div", { className: "panel-heading" });
     panelHeading.append(
-      el("p", { className: "eyebrow", text: TEXT.eyebrow }),
-      el("h1", { className: "panel-title", text: TEXT.dialerTitle, attrs: { id: "mode-b-title" } }),
-      el("p", { className: "panel-copy", text: TEXT.dialerSubtitle }),
+      el("p", { className: "eyebrow", text: TEXT.eyebrow, attrs: { "data-i18n": "eyebrow" } }),
+      el("h1", {
+        className: "panel-title",
+        text: TEXT.dialerTitle,
+        attrs: { id: "mode-b-title", "data-i18n": "dialerTitle" },
+      }),
+      el("p", {
+        className: "panel-copy",
+        text: TEXT.dialerSubtitle,
+        attrs: { "data-i18n": "dialerSubtitle" },
+      }),
     );
 
     const errorEl = el("p", {
@@ -802,6 +721,7 @@
         autocapitalize: "off",
         spellcheck: "false",
       };
+      attrs["data-i18n-ph"] = `hints.${key}`;
       if (TEXT.hints[key]) attrs.placeholder = TEXT.hints[key];
       const input = el("input", { attrs });
       input.addEventListener("input", () => {
@@ -809,18 +729,25 @@
         errors.release(input);
       });
       const field = el("div", { className: "field" });
-      field.append(el("label", { text: TEXT.fields[key], attrs: { for: id } }), input);
+      field.append(
+        el("label", {
+          text: TEXT.fields[key],
+          attrs: { for: id, "data-i18n": `fields.${key}` },
+        }),
+        input,
+      );
       parent.append(field);
       inputs[key] = input;
     };
 
     const dialerFields = el("div", { className: "fields dialer-fields" });
     addField("destination", dialerFields);
-    // dock 目的地摘要只鏡射目前目的欄（trim 後）；空值顯示提示，不顯示密碼或 WSS URL。
+    // dock 只呈現安全摘要：不論目的欄內容為何都不鏡射原始 SIP URI／號碼，
+    // 避免共享螢幕時外洩；原始值仍留在輸入欄供驗證與撥號使用。
     const destinationEl = destinationLine(TEXT.destinationEmpty);
     const syncDestination = () => {
-      const value = inputs.destination.value.trim();
-      destinationEl.textContent = value || TEXT.destinationEmpty;
+      const hasValue = inputs.destination.value.trim() !== "";
+      destinationEl.textContent = hasValue ? TEXT.destinationSummary : TEXT.destinationEmpty;
     };
     inputs.destination.addEventListener("input", syncDestination);
     syncDestination();
@@ -850,8 +777,12 @@
       button.addEventListener("mousedown", (event) => event.preventDefault());
 
     const pad = el("div", { className: "pad" });
-    const padButtons = TEXT.pad.map((key) => {
-      const button = el("button", { className: "key", text: key, attrs: { type: "button" } });
+    const padButtons = TEXT.pad.map((key, index) => {
+      const button = el("button", { className: "key", attrs: { type: "button" } });
+      button.append(
+        el("span", { className: "key-number", text: key }),
+        el("span", { className: "key-letters", text: PAD_LETTERS[index] }),
+      );
       keepDestinationFocus(button);
       button.addEventListener("click", () => {
         const [start, end] = destinationRange();
@@ -865,7 +796,7 @@
     const backspaceButton = el("button", {
       className: "key key-backspace",
       text: TEXT.action.backspace,
-      attrs: { type: "button" },
+      attrs: { type: "button", "data-i18n": "action.backspace" },
     });
     keepDestinationFocus(backspaceButton);
     backspaceButton.addEventListener("click", () => {
@@ -880,7 +811,7 @@
     const clearButton = el("button", {
       className: "key key-clear",
       text: TEXT.action.clear,
-      attrs: { type: "button" },
+      attrs: { type: "button", "data-i18n": "action.clear" },
     });
     keepDestinationFocus(clearButton);
     clearButton.addEventListener("click", () => {
@@ -915,15 +846,37 @@
     ["sipUri", "password", "wssUrl", "stunUrl"].forEach((key) => addField(key, settingsFields));
     detailsContent.append(
       settingsFields,
-      el("p", { className: "field-note", text: TEXT.privacy }),
+      el("p", { className: "field-note", text: TEXT.privacy, attrs: { "data-i18n": "privacy" } }),
     );
-    details.append(el("summary", { text: TEXT.settingsTitle }), detailsContent);
+    details.append(
+      el("summary", { text: TEXT.settingsTitle, attrs: { "data-i18n": "settingsTitle" } }),
+      detailsContent,
+    );
 
     layout.append(dialerColumn, details);
     const audioEl = remoteAudio();
     stage.append(header, dock, layout, audioEl);
     app.append(stage);
-    setupDockViewport(stage, dock);
+    const dockViewport = setupDockViewport(stage, dock);
+
+    // 連線設定的初始開合只在建立時判斷一次，resize／旋轉後必須與 dock 的響應式行為同步。
+    const wideQuery = window.matchMedia("(min-width: 901px)");
+    let wasWide = wideQuery.matches;
+    const syncDetailsOpen = () => {
+      const wide = wideQuery.matches;
+      if (wide === wasWide) return;
+      wasWide = wide;
+      // 有錯誤正在顯示時保持展開，否則使用者會看不到待修正的欄位。
+      details.open = errorEl.textContent.trim() !== "" ? true : wide;
+      requestAnimationFrame(() => {
+        dockViewport.update();
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active.matches("input, summary")) {
+          dockViewport.reveal(active);
+        }
+      });
+    };
+    window.addEventListener("resize", syncDetailsOpen);
 
     const lockables = [
       ...Object.values(inputs),
@@ -933,7 +886,7 @@
     ];
     const getConfig = () => {
       const read = (key, trim = true) => (trim ? inputs[key].value.trim() : inputs[key].value);
-      const config = {
+      const raw = {
         sipUri: read("sipUri"),
         password: read("password", false),
         wssUrl: read("wssUrl"),
@@ -941,30 +894,14 @@
         stunUrl: read("stunUrl"),
       };
       Object.values(inputs).forEach((input) => input.removeAttribute("aria-invalid"));
-      const missing = REQUIRED_KEYS.find((key) => config[key].trim() === "");
-      if (missing) {
-        details.open = true;
-        errors.show("required", inputs[missing]);
+      const result = validateConfig(raw);
+      if (!result.ok) {
+        if (result.key !== "invalidDestination") details.open = true;
+        errors.show(result.key, inputs[result.field]);
         return null;
       }
-      if (!isValidSipUri(config.sipUri)) {
-        details.open = true;
-        errors.show("invalidSipUri", inputs.sipUri);
-        return null;
-      }
-      if (!isValidWssUrl(config.wssUrl)) {
-        details.open = true;
-        errors.show("invalidWssUrl", inputs.wssUrl);
-        return null;
-      }
-      const destination = resolveDestination(config.destination, config.sipUri);
-      if (!destination) {
-        errors.show("invalidDestination", inputs.destination);
-        return null;
-      }
-      config.destination = destination;
       errors.clear();
-      return config;
+      return result.config;
     };
 
     const view = createCallView({
@@ -974,6 +911,11 @@
       dockEl: dock,
       primaryEl,
       muteEl,
+    });
+    onTextChange(() => {
+      view.render();
+      errors.refresh();
+      syncDestination();
     });
 
     // 建立模式 B 時即擋下非安全來源：primary 停用，且不建立 UA、不呼叫 getUserMedia。
@@ -996,6 +938,38 @@
       },
     });
   };
+
+  const themeSelect = document.getElementById("theme-select");
+  const langSelect = document.getElementById("lang-select");
+
+  const setTheme = (theme) => {
+    const next = THEMES.includes(theme) ? theme : "paper";
+    document.documentElement.dataset.theme = next;
+    document.getElementById("theme-paper").disabled = next !== "paper";
+    document.getElementById("theme-industrial").disabled = next !== "industrial";
+    try {
+      localStorage.setItem("swp.theme", next);
+    } catch (_) {
+      // 偏好不可用時仍套用本次選擇。
+    }
+  };
+
+  const setLang = (value) => {
+    lang = LANGUAGES.includes(value) ? value : "zh-Hant";
+    try {
+      localStorage.setItem("swp.lang", lang);
+    } catch (_) {
+      // 偏好不可用時仍套用本次選擇。
+    }
+    applyText();
+  };
+
+  if (themeSelect && langSelect) {
+    themeSelect.value = document.documentElement.dataset.theme || "paper";
+    langSelect.value = lang;
+    themeSelect.addEventListener("change", (event) => setTheme(event.target.value));
+    langSelect.addEventListener("change", (event) => setLang(event.target.value));
+  }
 
   document.title = TEXT.title;
 

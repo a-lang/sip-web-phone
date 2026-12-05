@@ -39,6 +39,8 @@ python3 -m http.server 8765 --bind 127.0.0.1
 | 已預埋完整設定   | A：兩鍵     | `0 input`／`2 buttons`／`1 audio`；單一卡片與單一 dock，目的地只顯示「目的地已設定」   |
 | 無預埋或未填完整 | B：完整撥盤 | `5 input`／`16 buttons`／`5 label`／`1 details`／`1 audio`；撥盤、退格、清除與連線設定 |
 
+頁面頂端另有一列偏好控制：主題（Paper／Industrial，分別對應 `main` 與 `improve-ui` 分支的外觀）與語言（繁體中文／English）。此列位於 `#app` 之外，使用兩個 `<select>`，**不計入上表的 DOM 契約**。偏好只寫入瀏覽器 `localStorage` 的 `swp.theme`／`swp.lang`，**不包含任何憑證**。兩份 stylesheet（`style.css` 與 `style.industrial.css`）各自完整，修改共用樣式時需同步維護。
+
 模式 B 的目的地接受完整 SIP URI（原樣使用），或 0–9 組成、可含開頭 `+` 的裸號碼；裸號碼以 SIP 帳號 URI 的 host（含 port）補成 `sip:<號碼>@<host>`，不猜 WSS host；其他格式會在目的欄顯示錯誤並聚焦該欄（錯誤 key `invalidDestination`，處理方式見 `docs/web-phone.md` §8）。兩模式共用狀態、計時與靜音控制；計時自接通起算，靜音以 `aria-pressed` 表達。
 
 <details>

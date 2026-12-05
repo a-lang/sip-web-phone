@@ -1,16 +1,41 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-theme="paper">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title></title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/style.css" id="theme-paper">
+  <link rel="stylesheet" href="/style.industrial.css" id="theme-industrial" disabled>
+  <script>
+    // 在 paint 前套用偏好，避免主題閃爍；只存主題與語言，不碰憑證。
+    try {
+      const theme = localStorage.getItem("swp.theme") === "industrial" ? "industrial" : "paper";
+      const lang = localStorage.getItem("swp.lang") === "en" ? "en" : "zh-Hant";
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.lang = lang;
+      document.getElementById("theme-paper").disabled = theme !== "paper";
+      document.getElementById("theme-industrial").disabled = theme !== "industrial";
+    } catch (_) {
+      // 偏好不可用時用 HTML 預設值（paper + zh-Hant）。
+    }
+  </script>
 </head>
 <body>
+  <header id="prefs">
+    <select id="theme-select" aria-label="Theme">
+      <option value="paper">Paper</option>
+      <option value="industrial">Industrial</option>
+    </select>
+    <select id="lang-select" aria-label="Language">
+      <option value="zh-Hant">繁體中文</option>
+      <option value="en">English</option>
+    </select>
+  </header>
   <div id="app"></div>
   <script src="/config.js"></script>
   <script src="/vendor/jssip.min.js"></script>
+  <script src="/core.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
