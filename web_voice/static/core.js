@@ -36,7 +36,7 @@
 
   const I18N = {
     "zh-Hant": {
-      title: "語音撥號",
+      title: "網頁 SIP 話機",
       eyebrow: "WEB PHONE",
       callSubtitle: "一通電話，即刻開始。",
       dialerTitle: "開始一通電話",
@@ -120,7 +120,7 @@
       },
     },
     en: {
-      title: "Web Dialer",
+      title: "Web SIP Phone",
       eyebrow: "WEB PHONE",
       callSubtitle: "One call, and you're connected.",
       dialerTitle: "Start a call",
