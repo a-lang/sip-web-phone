@@ -8,7 +8,7 @@ Web SIP Phone 是一支純靜態的瀏覽器語音話機：開啟頁面後，瀏
 
 ## 2. 兩種使用模式
 
-依是否提供完整預埋設定分為兩種模式。四個必填欄位（`sipUri`、`password`、`wssUrl`、`destination`）皆為非空字串，且 `stunUrl` 為空值或字串時，使用模式 A；任一條件不成立就使用模式 B。只是複製 `config.js.example` 而未填值，仍會落入模式 B。
+依是否提供完整預埋設定分為兩種模式，由 `app.js` 呼叫 `core.js` 的 `isModeAConfig` 檢查。四個必填欄位（`sipUri`、`password`、`wssUrl`、`destination`）皆為非空字串，且 `stunUrl` 為空值或字串時，使用模式 A；任一條件不成立就使用模式 B。只是複製 `config.js.example` 而未填值，仍會落入模式 B。
 
 ### 模式 A：兩鍵通話
 
@@ -25,7 +25,7 @@ Web SIP Phone 是一支純靜態的瀏覽器語音話機：開啟頁面後，瀏
 - 桌面預設展開連線設定，手機預設收合；欄位填錯時會自動展開、標出並聚焦第一個無效欄位。
 - 撥盤與退格只編輯目的欄；「清除」只清空目的欄，不會動到其他設定。
 - 目的地可輸入完整 SIP URI（`sip:`／`sips:`，原樣送出），或 0–9 組成、可含開頭 `+` 的號碼；號碼會用 SIP 帳號的 host（含 port）補成 `sip:<號碼>@<host>`，例如 `sip:alice@pbx.example.invalid` 加 `710` 得到 `sip:710@pbx.example.invalid`。不猜 WSS host，也不另外填目的 domain。
-- 撥盤另有 `*` 與 `#` 鍵，但目前不接受這兩個符號；按下後目的欄會顯示錯誤，請改用 0–9 或完整 SIP URI。
+- 撥盤另有 `*` 與 `#` 鍵，但目前不接受這兩個符號；按下後若直接送出，目的欄會顯示錯誤，請改用 0–9 或完整 SIP URI。
 - 送出前依序檢查必填欄位、SIP URI、WSS URL 與目的地；實際送出的是補寫後的字串，目的欄保留原輸入。
 - 撥號中與通話中鎖住欄位與撥盤，靜音與主按鈕仍可用；控制列不顯示密碼、WSS URL 或 SIP URI。
 - 桌面控制列在捲動時停留在畫面上方，手機固定在底部；軟鍵盤彈出時仍保持在畫面上。
@@ -61,7 +61,7 @@ cp web_voice/static/config.js.example web_voice/static/config.js
 
 `config.js` 不入版控、不進公網 web root、不進文件與日誌；需要分享或排查時一律用假值重現，不附上真實檔案。模式 B 的帳密只存在記憶體，重新載入即消失；建立 JsSIP 前會關閉除錯輸出，避免設定被印出。
 
-頁面偏好（主題 Paper／Industrial、語言 繁體中文／English）與通話無關：只寫入瀏覽器 `localStorage` 的 `swp.theme`／`swp.lang`，**絕不存放憑證**。偏好列在 `#app` 外、使用 `<select>`，不計入 README 的 DOM 契約。兩主題各有完整 stylesheet：`style.css`（Paper，來自 `main`）與 `style.industrial.css`（Industrial，來自 `improve-ui` 分支）；共用樣式變動時兩份都要同步。偏好列本身另有 `style.prefs.css`，以主題 CSS 變數自動跟色，並用 `[data-theme]` 分別呈現紙感／拉絲金屬質感，因此不需修改兩份主題檔。切換語言只更新既有 DOM 的文字，不重建輸入欄，因此輸入值與通話狀態會保留；憑證仍只在記憶體。
+頁面偏好（主題 Paper／Industrial、語言 繁體中文／English）與通話無關：只寫入瀏覽器 `localStorage` 的 `swp.theme`／`swp.lang`，**絕不存放憑證**。偏好列在 `#app` 外、使用 `<select>`，不計入 README 的 DOM 契約。兩主題各有完整 stylesheet：`style.css`（Paper）與 `style.industrial.css`（Industrial）；共用樣式變動時兩份都要同步。偏好列本身另有 `style.prefs.css`，以主題 CSS 變數自動跟色，並用 `[data-theme]` 分別呈現紙感／拉絲金屬質感，因此不需修改兩份主題檔。切換語言只更新既有 DOM 的文字，不重建輸入欄，因此輸入值與通話狀態會保留；憑證仍只在記憶體。
 
 ## 5. 可通話來源
 
@@ -123,5 +123,5 @@ cp web_voice/static/config.js.example web_voice/static/config.js
 ## 10. 延伸文件
 
 - [`../README.md`](../README.md)：入門說明與快速開始。
-- [`web-phone-welcome-debugging.md`](web-phone-welcome-debugging.md)：`welcome.wav` 的研究紀錄與量測結論。
+- [`web-phone-welcome-debugging.md`](web-phone-welcome-debugging.md)：Chrome／Edge 開場語延遲的偵錯紀錄與量測結論。
 - [`../LICENSE`](../LICENSE)：AGPL-3.0 授權全文。

@@ -308,7 +308,8 @@
       statusEl.dataset.muted = String(state.muted);
       renderTimer();
       primaryEl.textContent = busy ? TEXT.action.hangup : TEXT.action.start;
-      primaryEl.disabled = false;
+      // 非安全來源下不能被語言切換的重新渲染蓋回可點狀態。
+      primaryEl.disabled = !hasMediaCapture();
       if (muteEl) {
         muteEl.disabled = state.phase !== "inCall";
         muteEl.textContent = state.muted ? TEXT.action.unmute : TEXT.action.mute;

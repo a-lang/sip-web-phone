@@ -3,15 +3,15 @@
 //   cp config.js.example config.js
 // config.js 由人工建立、已列入 .gitignore，**不得入版控**（含 SIP 憑證）。
 //
-// 模式由四個必填欄位是否皆為非空字串決定：
-//   sipUri／password／wssUrl／destination 完整 → 模式 A（0 input／2 buttons，憑證來自本檔）
+// 模式由 core.js 的 isModeAConfig 檢查：四個必填欄位皆為非空字串，
+//   且 stunUrl 為空值或字串 → 模式 A（0 input／2 buttons，憑證來自本檔）
 //   缺檔或任一欄位空白 → 模式 B（完整撥盤，使用者在畫面上自備 SIP URI／密碼等）
 // 公網部署的 web root 不得放 config.js，因此公網固定為模式 B。
-// 只複製本範本而未填值仍為模式 B。
+// 只複製本範本而未填值仍為模式 B。以下皆為假值，請換成自己的 SIP 伺服器。
 window.WEB_PHONE_CONFIG = {
-  sipUri: "",        // 例：sip:user@iptel.org
+  sipUri: "",        // 例：sip:user@example.invalid
   password: "",      // 人工填入，不入版控
-  wssUrl: "wss://sip.iptel.org:8081",
-  destination: "",   // 例：sip:echo@iptel.org 或 PBX identity
+  wssUrl: "wss://sip.example.invalid:8081",
+  destination: "",   // 例：sip:echo@example.invalid 或 PBX identity
   stunUrl: ""        // 選填
 };

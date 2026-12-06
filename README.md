@@ -6,7 +6,7 @@
 
 `sip-web-phone` 是純靜態的瀏覽器 SIP 話機：瀏覽器直接以 WSS 連到 SIP 伺服器完成註冊並撥打 SIP URI 或號碼，通話音訊走 WebRTC／getUserMedia。前端使用 vendored JsSIP 3.13.9（不依賴 CDN），沒有後端、沒有 build 步驟；`web_voice/static/` 就是完整產物，web root 必須指向該目錄，交給任何靜態檔伺服器即可提供服務。
 
-頁面依有無預埋憑證分為兩種用法。模式 A 從本機 `config.js` 讀入四個必填欄位與目的地，進頁面後只需操作主按鈕與靜音；模式 B 不帶預埋值，使用者在頁面上輸入 SIP URI、密碼、WSS 與目的地，憑證只存在記憶體。兩種模式共用狀態、計時與靜音控制。
+頁面依有無預埋憑證分為兩種用法。模式 A 從本機 `config.js` 讀入四個必填欄位（SIP URI、密碼、WSS URL、目的地），進頁面後只需操作主按鈕與靜音；模式 B 不帶預埋值，使用者在頁面上輸入 SIP URI、密碼、WSS 與目的地，憑證只存在記憶體。兩種模式共用狀態、計時與靜音控制。
 
 實際通話需要自備 SIP 帳號與 WSS 伺服器，並以 HTTPS 或 localhost 開啟頁面；`http://` 的 LAN IP 不是 secure context，只能檢視不能通話。本專案只提供前端靜態檔，不含伺服器端元件或 SIP 帳號。
 
@@ -26,20 +26,20 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 開啟 `http://127.0.0.1:8765/`。
 
-`index.html` 以 `/` 開頭的 URL 路徑載入資源（`/style.css`、`/app.js`、`/vendor/jssip.min.js`），web root 必須是 `web_voice/static/`；掛在 `/phone/` 之類子路徑會 404。`--bind 127.0.0.1` 限制只在本機監聽，預設 `0.0.0.0` 會讓同網段讀到 `config.js`。
+`index.html` 依序載入以下以 `/` 開頭的 URL 路徑資源（`/style.prefs.css`、`/style.css`、`/style.industrial.css`、`/config.js`、`/vendor/jssip.min.js`、`/core.js`、`/app.js`），web root 必須是 `web_voice/static/`；掛在 `/phone/` 之類子路徑會 404。`--bind 127.0.0.1` 限制只在本機監聽，預設 `0.0.0.0` 會讓同網段讀到 `config.js`。
 
 模式 B 需自備 SIP 帳號與 WSS 伺服器，否則頁面只能檢視、不能通話。
 
 ## 兩種 UI 模式
 
-模式由 `app.js` 讀取 `window.WEB_PHONE_CONFIG` 後判定：`sipUri`、`password`、`wssUrl`、`destination` 四欄皆為非空字串，且 `stunUrl` 為空值或字串時，使用模式 A（兩鍵）；只要其中任一條件不成立（含 `config.js` 不存在、缺欄或留空），就使用模式 B（完整撥盤）。下表「畫面」欄以 `數量 + 元素種類` 標出該模式的 DOM 元素計數，供無障礙（a11y）與驗收對照。
+模式由 `app.js` 讀取 `window.WEB_PHONE_CONFIG`、呼叫 `core.js` 的 `isModeAConfig` 判定：`sipUri`、`password`、`wssUrl`、`destination` 四欄皆為非空字串，且 `stunUrl` 為空值或字串時，使用模式 A（兩鍵）；只要其中任一條件不成立（含 `config.js` 不存在、缺欄或留空），就使用模式 B（完整撥盤）。下表「畫面」欄以 `數量 + 元素種類` 標出該模式的 DOM 元素計數，供無障礙（a11y）與驗收對照。
 
 | 情境             | 模式        | 畫面                                                                                   |
 | ---------------- | ----------- | -------------------------------------------------------------------------------------- |
 | 已預埋完整設定   | A：兩鍵     | `0 input`／`2 buttons`／`1 audio`；單一卡片與單一 dock，目的地只顯示「目的地已設定」   |
 | 無預埋或未填完整 | B：完整撥盤 | `5 input`／`16 buttons`／`5 label`／`1 details`／`1 audio`；撥盤、退格、清除與連線設定 |
 
-頁面頂端另有一列偏好控制：主題（Paper／Industrial，分別對應 `main` 與 `improve-ui` 分支的外觀）與語言（繁體中文／English）。此列位於 `#app` 之外，使用兩個 `<select>`，**不計入上表的 DOM 契約**。偏好只寫入瀏覽器 `localStorage` 的 `swp.theme`／`swp.lang`，**不包含任何憑證**。兩份 stylesheet（`style.css` 與 `style.industrial.css`）各自完整，修改共用樣式時需同步維護；偏好列樣式則集中在 `style.prefs.css`，透過主題 CSS 變數自動跟色，不需改動兩份主題檔。
+頁面頂端另有一列偏好控制：主題（Paper／Industrial 兩種外觀）與語言（繁體中文／English）。此列位於 `#app` 之外，使用兩個 `<select>`，**不計入上表的 DOM 契約**。偏好只寫入瀏覽器 `localStorage` 的 `swp.theme`／`swp.lang`，**不包含任何憑證**。兩份 stylesheet（`style.css` 與 `style.industrial.css`）各自完整，修改共用樣式時需同步維護；偏好列樣式則集中在 `style.prefs.css`，透過主題 CSS 變數自動跟色，不需改動兩份主題檔。
 
 模式 B 的目的地接受完整 SIP URI（原樣使用），或 0–9 組成、可含開頭 `+` 的裸號碼；裸號碼以 SIP 帳號 URI 的 host（含 port）補成 `sip:<號碼>@<host>`，不猜 WSS host；其他格式會在目的欄顯示錯誤並聚焦該欄（錯誤 key `invalidDestination`，處理方式見 `docs/web-phone.md` §8）。兩模式共用狀態、計時與靜音控制；計時自接通起算，靜音以 `aria-pressed` 表達。
 
@@ -48,7 +48,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 ![模式 B 連線設定展開，顯示 SIP URI、密碼遮罩、WSS 與 STUN 欄位](assets/mode-b-settings.png) ![模式 A 通話中 dock，顯示狀態、計時、掛斷與靜音](assets/mode-a-incall.png)
 
-模式 A 截圖由假 `config.js` 與記憶體狀態產生，僅展示版面，不是實際通話的語音證據；語音證據另有六通 live 複測。
+模式 A 截圖以未入版控的暫時假值與注入的記憶體狀態產生，僅展示版面，不是實際通話的語音證據；語音證據另有六通 live 複測。
 
 </details>
 
@@ -79,29 +79,44 @@ flowchart LR
 
 **打給會播放開場語的 PBX 時，Chrome／Edge 可能聽不到開頭那幾秒。** 有些 SIP 總機接通後會先播一段約 3 秒的問候語。Chrome 和 Edge 會晚約 2.7–3.0 秒才把語音接上，所以問候語播完時才開始有聲音；Firefox 沒有這個問題。這是瀏覽器本身的行為，不是設定錯誤。
 
-這不影響通話：後面的對話正常，開場語有沒有聽到不能用來判斷通話是否成功。這項限制目前未修復；若需要聽到開場語，可改用 Firefox。技術細節與量測見[除錯紀錄](docs/web-phone-welcome-debugging.md)。
+這不影響通話：後面的對話正常，開場語有沒有聽到不能用來判斷通話是否成功。這項限制目前未修復；若需要聽到開場語，可改用 Firefox。技術細節與量測見 [Chrome／Edge 開場語延遲偵錯紀錄](docs/web-phone-welcome-debugging.md)。
 
 **目前只能外撥，不能接聽電話。** 頁面註冊成功後只會主動撥打預設或輸入的目的地；程式沒有處理來電的接聽流程，因此不支援接聽撥入此 SIP 帳號的電話。現行行為詳見[行為與部署注意事項](docs/web-phone.md) §1。
 
 ## 檔案
 
+以下列出主要檔案（執行產物、圖片、文件與測試），完整清單見 `git ls-files`。
+
 ```text
 web_voice/static/
 ├── index.html                   # shell
-├── app.js                       # 模式判定、狀態、DOM、SIP
-├── style.css                    # 樣式
+├── app.js                       # 狀態、DOM、SIP（消費 core.js）
+├── core.js                      # 設定驗證、錯誤分類、雙語文案
+├── style.css                    # Paper 主題樣式
+├── style.industrial.css         # Industrial 主題樣式
+├── style.prefs.css              # 偏好列樣式
 ├── config.js.example            # 設定範本
 ├── vendor/jssip.min.js          # vendored JsSIP
 └── images/voice-background.svg  # 本地背景
 assets/
+├── cover.png                    # 封面圖
 ├── mode-b-settings.png          # 模式 B 截圖
-└── mode-a-incall.png            # 模式 A 截圖
+├── mode-a-incall.png            # 模式 A 截圖
+├── mode-b-settings.en.png       # 模式 B 截圖（英文）
+└── mode-a-incall.en.png         # 模式 A 截圖（英文）
+docs/
+├── web-phone.md                 # 行為與部署注意事項
+└── web-phone-welcome-debugging.md # Chrome／Edge 開場語延遲偵錯紀錄
+test/
+├── core.test.cjs                # 核心邏輯測試
+└── i18n.test.cjs                # 雙語文案測試
+LICENSE                          # AGPL-3.0 授權全文
 ```
 
 ## 延伸文件
 
 - [`docs/web-phone.md`](docs/web-phone.md)：現行行為、部署不變量、安全模型與錯誤契約。
-- [`docs/web-phone-welcome-debugging.md`](docs/web-phone-welcome-debugging.md)：`welcome.wav` 的五輪量測與結論；研究紀錄，原始工具與時間軸為本機工作檔，不隨 repo 發佈。
+- [`docs/web-phone-welcome-debugging.md`](docs/web-phone-welcome-debugging.md)：Chrome／Edge 開場語延遲的偵錯紀錄，含 `welcome.wav` 五輪量測與結論；原始工具與時間軸為本機工作檔，不隨 repo 發佈。
 
 ## 授權
 
