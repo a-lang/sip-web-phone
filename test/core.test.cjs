@@ -2,6 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const C = require("../web_voice/static/core.js");
 
@@ -202,6 +204,17 @@ test("classifySessionFailure: 媒體與其他原因", () => {
   assert.equal(C.classifySessionFailure(null), "destinationFailed");
 });
 
+test("classify*: 未知 cause（例如新版 JsSIP）退回 fallback", () => {
+  assert.equal(
+    C.classifyRegistrationFailure({ cause: "Some Brand New JsSIP Cause" }),
+    "registerNetworkFailed"
+  );
+  assert.equal(
+    C.classifySessionFailure({ cause: "Some Brand New JsSIP Cause" }),
+    "destinationFailed"
+  );
+});
+
 test("formatElapsed: 分:秒 與 時:分:秒", () => {
   assert.equal(C.formatElapsed(0), "00:00");
   assert.equal(C.formatElapsed(59), "00:59");
@@ -214,4 +227,69 @@ test("常數：FIELD_ERRORS 與 PAD_LETTERS", () => {
   assert.equal(C.FIELD_ERRORS.has("authFailed"), false);
   assert.equal(C.PAD_LETTERS.length, 12);
   assert.equal(C.PAD_LETTERS[1], "ABC");
+});
+
+// 這些字串是 app.js 的錯誤分類契約：AUTH_STATUS 是 SIP 401/403/407 狀態碼；
+// AUTH_CAUSES／MEDIA_* 是 vendored JsSIP 3.13.9 的事件 cause 常數
+//（"Authentication Error"、"Rejected" 等不是 SIP reason phrase）；
+// NotAllowedError 等三個則是 getUserMedia 的 DOMException name。
+// 快照把隱藏耦合變成顯性契約：升級 JsSIP 改動既有字串時必須在此明確更新。
+// 新增的 cause 預期退回 fallback，不視為漂移；升級時仍應人工核對是否要加入分類常數。
+test("常數快照：分類字串錨定 vendored JsSIP 3.13.9 與瀏覽器 DOMException", () => {
+  // 直接比對 Set：順序無關且檢查型別（被改成陣列時 app.js 的 .has() 會崩潰）。
+  assert.deepEqual(C.AUTH_STATUS, new Set([401, 403, 407]));
+  assert.deepEqual(C.AUTH_CAUSES, new Set(["Authentication Error", "Rejected"]));
+  assert.deepEqual(
+    C.MEDIA_PERMISSION_CAUSES,
+    new Set([
+      "User Denied Media Access",
+      "NotAllowedError",
+      "PermissionDeniedError",
+      "SecurityError",
+    ])
+  );
+  assert.deepEqual(
+    C.MEDIA_CAUSES,
+    new Set([
+      "WebRTC Error",
+      "Bad Media Description",
+      "RTP Timeout",
+      "Incompatible SDP",
+      "Missing SDP",
+    ])
+  );
+});
+
+// 交叉核對隨 repo 發佈的 JsSIP 原始碼，避免升級後字串消失或改動而分類靜默退化。
+// 比對完整的字串字面量（含雙引號）而非 includes：若 cause 被改成 "WebRTC Errors"，
+// includes 與單純 split 仍會命中原本字串，產品卻已收不到對應 cause。DOMException name
+// 由瀏覽器提供，不在 JsSIP 原始碼中，故不列入。若 upstream 重新 minify 把字串轉成
+// \u 轉義而誤報，先人工確認 vendor 原始碼，不要直接改斷言。
+test("vendor 交叉核對：cause 字串與版本存在於 jssip.min.js", () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, "../web_voice/static/vendor/jssip.min.js"),
+    "utf8"
+  );
+  [
+    "Authentication Error",
+    "Rejected",
+    "WebRTC Error",
+    "Bad Media Description",
+    "RTP Timeout",
+    "Incompatible SDP",
+    "Missing SDP",
+    "User Denied Media Access",
+  ].forEach((token) => {
+    assert.equal(
+      source.split(`"${token}"`).length - 1,
+      1,
+      `jssip.min.js 中 "${token}" 字串字面量應恰好出現一次`
+    );
+  });
+  // 字界避免 3.13.90 之類的版本把 3.13.9 當成子字串命中。
+  assert.equal(
+    (source.match(/\b3\.13\.9\b/g) || []).length,
+    2,
+    "jssip.min.js 版本不是 3.13.9"
+  );
 });

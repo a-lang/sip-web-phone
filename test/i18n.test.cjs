@@ -2,6 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const C = require("../web_voice/static/core.js");
 
@@ -82,4 +84,55 @@ test("t：取英文錯誤文案，不存在的 path 回 undefined 不拋錯", ()
   assert.ok(message.length > 0);
   assert.doesNotMatch(message, CJK);
   assert.equal(C.t("en", "不存在.path"), undefined);
+});
+
+// app.js 的 fail()/show()、validateConfig 與 classify* 可能產生的全部 error key。
+// 兩語系同時漏一個 key 時，leaf path 對稱測試抓不到，但 app.js 會把 undefined
+// 寫進 errorEl.textContent — 這裡把 key 集合與非空文案一起訂為契約。
+const ERROR_KEYS = [
+  "required",
+  "invalidSipUri",
+  "invalidWssUrl",
+  "invalidDestination",
+  "authFailed",
+  "registerNetworkFailed",
+  "mediaPermissionDenied",
+  "mediaFailed",
+  "destinationFailed",
+  "insecureContext",
+  "libraryMissing",
+];
+
+test("error key：所有 runtime key 在兩語系都有非空文案", () => {
+  for (const code of C.LANGUAGES) {
+    assert.deepEqual(Object.keys(C.I18N[code].error).sort(), [...ERROR_KEYS].sort(), code);
+    for (const key of ERROR_KEYS) {
+      const text = C.t(code, `error.${key}`);
+      assert.equal(typeof text, "string", `${code}.error.${key}`);
+      assert.notEqual(text.trim(), "", `${code}.error.${key} 不可為空`);
+    }
+  }
+});
+
+// applyText 用 data-i18n／-ph／-aria 的 path 取文案；path 拼錯時 tr() 回 undefined，
+// UI 整片顯示空白，而 leaf 對稱測試照綠。模板 path 用所有欄位 key 展開。
+const ATTR_PATH = /data-i18n(?:-ph|-aria)?["']?\s*[:=]\s*["'`]([^"'`]+)["'`]/g;
+
+test("data-i18n path：app.js 與 index.html 的 path 都存在於 I18N", () => {
+  const fieldKeys = [...C.REQUIRED_KEYS, "stunUrl"];
+  [
+    "../web_voice/static/app.js",
+    "../web_voice/static/index.html",
+  ].forEach((file) => {
+    const source = fs.readFileSync(path.join(__dirname, file), "utf8");
+    const paths = new Set();
+    for (const match of source.matchAll(ATTR_PATH)) {
+      fieldKeys.forEach((key) => paths.add(match[1].replaceAll("${key}", key)));
+    }
+    assert.ok(paths.size > 0, `${file} 沒找到 data-i18n path，正則可能失效`);
+    paths.forEach((pathName) => {
+      assert.notEqual(C.t("zh-Hant", pathName), undefined, `${file}: ${pathName} 不存在`);
+      assert.notEqual(C.t("en", pathName), undefined, `${file}: ${pathName} 不存在`);
+    });
+  });
 });

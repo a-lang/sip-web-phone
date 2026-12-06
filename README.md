@@ -113,6 +113,8 @@ test/
 LICENSE                          # AGPL-3.0 授權全文
 ```
 
+`node --test test/*.cjs` 可執行測試（只需 Node，無需安裝依賴）。
+
 ## 延伸文件
 
 - [`docs/web-phone.md`](docs/web-phone.md)：現行行為、部署不變量、安全模型與錯誤契約。

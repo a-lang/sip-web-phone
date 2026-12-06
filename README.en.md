@@ -113,6 +113,8 @@ test/
 LICENSE                          # AGPL-3.0 license text
 ```
 
+Run tests with `node --test test/*.cjs` (Node only, no dependencies to install).
+
 ## Further Reading
 
 - [`docs/web-phone.md`](docs/web-phone.md): current behavior, deployment invariants, security model, and error contract.
