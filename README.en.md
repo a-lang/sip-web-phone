@@ -81,8 +81,6 @@ flowchart LR
 
 Calls still work normally: audio after the greeting is fine, and hearing the greeting is not a sign of whether the call succeeded. This limitation is not fixed; use Firefox if you need to hear the greeting. Technical details and measurements are in the [Chrome/Edge greeting-audio delay debugging record](docs/web-phone-welcome-debugging.md).
 
-**Incoming calls can be answered.** While the page is open and registered, calls to this SIP account show the caller number with answer and reject buttons and a synthesized ring (440+480 Hz, 2 s on / 4 s off); if the user has never interacted with the page (mode A auto-registers on load), the browser autoplay policy may silence the ring — the visual UI is unaffected. Rejecting replies 603 Decline, a call arriving during a call gets 486 Busy Here, and a canceled or unanswered call silently returns to idle. There is no backend: a closed page receives nothing (no push notifications). See [behavior and deployment notes](docs/web-phone.md) §1.
-
 ## Files
 
 Key files (artifact, images, docs and tests) are listed below; see `git ls-files` for the complete list.
