@@ -161,12 +161,14 @@ body.mode-b {
 }
 
 .status[data-phase="registering"],
-.status[data-phase="dialing"] {
+.status[data-phase="dialing"],
+.status[data-phase="incoming"] {
   color: var(--accent-text);
 }
 
 .status[data-phase="registering"]::before,
-.status[data-phase="dialing"]::before {
+.status[data-phase="dialing"]::before,
+.status[data-phase="incoming"]::before {
   background: var(--accent);
   box-shadow: 0 0 0 4px rgba(184, 90, 58, 0.14);
 }
@@ -392,11 +394,86 @@ summary:focus-visible {
   border-radius: 14px;
 }
 
+.call-dock .register,
 .call-dock .mute {
   flex: 0 0 auto;
   min-height: 54px;
   padding: 0 18px;
   border-radius: 14px;
+}
+
+/* 來電：caller 取代 destination，接聽／拒絕取代撥打／註冊／靜音。 */
+.call-dock .caller,
+.call-dock .accept,
+.call-dock .reject {
+  display: none;
+}
+
+.call-dock[data-phase="incoming"] .destination,
+.call-dock[data-phase="incoming"] .primary,
+.call-dock[data-phase="incoming"] .register,
+.call-dock[data-phase="incoming"] .mute {
+  display: none;
+}
+
+.call-dock[data-phase="incoming"] .caller {
+  display: block;
+  flex: 1 1 auto;
+  margin: 0;
+  overflow: hidden;
+  min-width: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.call-dock[data-phase="incoming"] .accept {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 54px;
+  padding: 0 22px;
+}
+
+.call-dock[data-phase="incoming"] .reject {
+  display: block;
+  flex: 0 0 auto;
+  min-height: 54px;
+  padding: 0 18px;
+}
+
+/* 接聽＝成功色、拒絕＝強調色；實心按鈕沿用 primary 的重量，只在 incoming 可見。 */
+.accept {
+  border: 0;
+  border-radius: 14px;
+  background: var(--success);
+  box-shadow: 0 12px 28px -14px rgba(33, 31, 26, 0.7);
+  color: var(--surface);
+  font-size: 0.98rem;
+  font-weight: 700;
+  transition: background 180ms ease;
+}
+
+.accept:hover:not(:disabled) {
+  background: #335847;
+}
+
+.reject {
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent);
+  box-shadow: 0 12px 28px -14px rgba(33, 31, 26, 0.7);
+  color: var(--surface);
+  font-size: 0.98rem;
+  font-weight: 700;
+  transition: background 180ms ease;
+}
+
+.reject:hover:not(:disabled) {
+  background: var(--accent-hover);
 }
 
 .mute {
@@ -429,6 +506,33 @@ summary:focus-visible {
   border-color: var(--gold-text);
   background: var(--accent-soft);
   color: #6d4724;
+}
+
+/* 註冊＝連線動作：次級膠囊按鈕，與靜音同語彙但 hover 帶金強調色。 */
+.register {
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.76);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 650;
+  opacity: 1;
+  pointer-events: auto;
+  transition: background 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.register:hover:not(:disabled) {
+  border-color: var(--gold-text);
+  background: var(--accent-soft);
+}
+
+.register:disabled {
+  border-style: dashed;
+  background: #f5f1e8;
+  color: var(--faint);
+  cursor: not-allowed;
 }
 
 /* 模式 B：撥號優先，連線設定漸進展開。 */
@@ -821,7 +925,10 @@ input:disabled {
   }
 
   .call-dock .primary,
-  .call-dock .mute {
+  .call-dock .register,
+  .call-dock .mute,
+  .call-dock .accept,
+  .call-dock .reject {
     width: 100%;
   }
 }

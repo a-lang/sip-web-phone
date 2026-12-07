@@ -1,12 +1,13 @@
-/* 雙模式入口：window.WEB_PHONE_CONFIG 形狀正確 → 模式 A（兩鍵）；其餘 → 模式 B（完整撥盤）。
+/* 雙模式入口：window.WEB_PHONE_CONFIG 形狀正確 → 模式 A；其餘 → 模式 B（完整撥盤）。
  *
- * 模式 A 的 DOM 契約：0 個 input、恰好 2 個 button、1 個無 controls 的 audio。模式專屬
- * DOM 全部在此產生，index.html 只留 shell。
+ * 模式 A 的 DOM 契約：0 個 input、恰好 4 個 button（撥打、靜音、接聽、拒絕）、
+ * 1 個無 controls 的 audio。模式專屬 DOM 全部在此產生，index.html 只留 shell。
  * 憑證只活在 closure：不寫進 DOM、console、localStorage、URL 或日誌。JsSIP 內建 debug
  * 會列印設定，因此在建立任何 JsSIP 物件前先整組關閉。
  *
- * 通話 UI 只有一個來源：createCallView 的 phase／muted／elapsedSeconds。SIP 事件只透過
- * view.setPhase／setMuted 改變畫面，signaling 與 teardown 語義維持原樣。
+ * UA 一旦建立就保持註冊：掛斷只清 session 與串流，待命（已註冊）即可收來電。
+ * 通話 UI 只有一個來源：createCallView 的 phase／muted／elapsedSeconds／registered／
+ * caller 狀態。SIP 事件只透過 view 方法改變畫面；session 延遲事件以 epoch 作廢。
  */
 (() => {
   "use strict";
@@ -31,6 +32,7 @@
     resolveDestination,
     isValidWssUrl,
     validateConfig,
+    validateConnectionConfig,
     classifyRegistrationFailure,
     classifySessionFailure,
     formatElapsed,
@@ -59,8 +61,13 @@
   };
 
   const MEDIA = { audio: true, video: false };
-  const PHASES = new Set(["idle", "registering", "dialing", "inCall", "ended", "failed"]);
-  const BUSY_PHASES = new Set(["registering", "dialing", "inCall"]);
+  // 來電鈴聲：440+480Hz 雙音（北美食機鈴聲），2 秒響／4 秒停。
+  const RING_TONES = [440, 480];
+  const RING_VOLUME = 0.12;
+  const RING_ON_MS = 2000;
+  const RING_OFF_MS = 4000;
+  const PHASES = new Set(["idle", "registering", "dialing", "incoming", "inCall", "ended", "failed"]);
+  const BUSY_PHASES = new Set(["registering", "dialing", "incoming", "inCall"]);
   const CALL_ERROR_ID = "call-error";
 
   // 只在安全來源（HTTPS／localhost）且瀏覽器提供 getUserMedia 時才可通話。
@@ -164,6 +171,18 @@
       attrs: i18nKey ? { "data-i18n": i18nKey } : undefined,
     });
 
+  // 來電號碼列：文字由 view.setCaller 寫入，只在 incoming phase 由 CSS 顯示。
+  const callerLine = () => el("p", { className: "caller" });
+
+  // 來電顯示：From URI 的 user 部分（來電號碼）；無 user 才退回完整 URI。
+  const callerLabel = (session) => {
+    const identity = session && session.remote_identity;
+    const uri = identity && identity.uri;
+    if (!uri) return "";
+    if (typeof uri.user === "string" && uri.user !== "") return uri.user;
+    return String(uri);
+  };
+
   const brand = () => {
     const node = el("div", { className: "brand" });
     node.append(
@@ -176,8 +195,19 @@
   const remoteAudio = () =>
     el("audio", { attrs: { hidden: "", autoplay: "", playsinline: "" } });
 
-  // 單一 call chrome：status、可選 destination、timer、primary、mute 只存在這一組 DOM。
-  const callDock = ({ statusEl, timerEl, primaryEl, muteEl, destinationEl }) => {
+  // 單一 call chrome：status、可選 destination／caller、timer、primary、可選 register、
+  // accept／reject、mute 只存在這一組 DOM；外撥與來電共用同一個 dock。
+  const callDock = ({
+    statusEl,
+    timerEl,
+    primaryEl,
+    registerEl,
+    muteEl,
+    destinationEl,
+    callerEl,
+    acceptEl,
+    rejectEl,
+  }) => {
     const dock = el("section", {
       className: "call-dock",
       attrs: {
@@ -191,8 +221,11 @@
     const actions = el("div", { className: "actions" });
     meta.append(statusEl);
     if (destinationEl) meta.append(destinationEl);
+    if (callerEl) meta.append(callerEl);
     meta.append(timerEl);
-    actions.append(primaryEl, muteEl);
+    actions.append(primaryEl);
+    if (registerEl) actions.append(registerEl);
+    actions.append(muteEl, acceptEl, rejectEl);
     dock.append(meta, actions);
     return dock;
   };
@@ -259,9 +292,19 @@
     timerEl,
     dockEl,
     primaryEl,
+    registerEl,
+    acceptEl,
+    rejectEl,
     muteEl,
+    callerEl,
   }) => {
-    const state = { phase: "idle", muted: false, elapsedSeconds: 0 };
+    const state = {
+      phase: "idle",
+      muted: false,
+      elapsedSeconds: 0,
+      registered: false,
+      caller: "",
+    };
     let confirmedAt = null;
     let ticker = null;
 
@@ -303,18 +346,36 @@
       }
       if (titleEl) titleEl.textContent = TEXT.heading[state.phase];
       statusEl.textContent =
-        state.phase === "inCall" && state.muted ? TEXT.status.muted : TEXT.status[state.phase];
+        state.phase === "inCall" && state.muted
+          ? TEXT.status.muted
+          : state.phase === "idle" && state.registered
+            ? TEXT.status.registered
+            : TEXT.status[state.phase];
       statusEl.dataset.phase = state.phase;
       statusEl.dataset.muted = String(state.muted);
       renderTimer();
       primaryEl.textContent = busy ? TEXT.action.hangup : TEXT.action.start;
       // 非安全來源下不能被語言切換的重新渲染蓋回可點狀態。
       primaryEl.disabled = !hasMediaCapture();
+      // 註冊鍵只在模式 B 存在：busy 期間停用，非安全來源永久停用。
+      if (registerEl) {
+        registerEl.textContent = TEXT.action.register;
+        registerEl.disabled = busy || !hasMediaCapture();
+      }
+      if (acceptEl) {
+        acceptEl.textContent = TEXT.action.accept;
+        acceptEl.disabled = state.phase !== "incoming";
+      }
+      if (rejectEl) {
+        rejectEl.textContent = TEXT.action.reject;
+        rejectEl.disabled = state.phase !== "incoming";
+      }
       if (muteEl) {
         muteEl.disabled = state.phase !== "inCall";
         muteEl.textContent = state.muted ? TEXT.action.unmute : TEXT.action.mute;
         muteEl.setAttribute("aria-pressed", String(state.muted));
       }
+      if (callerEl) callerEl.textContent = state.caller;
     };
 
     const setPhase = (phase) => {
@@ -338,29 +399,136 @@
       render();
     };
 
+    // 註冊旗標只改 idle 狀態列的文字（待命 ↔ 已註冊）。
+    const setRegistered = (registered) => {
+      state.registered = Boolean(registered);
+      render();
+    };
+
+    // 來電號碼只在 incoming phase 由 CSS 顯示，其他 phase 由 CSS 隱藏。
+    const setCaller = (caller) => {
+      state.caller = typeof caller === "string" ? caller : "";
+      render();
+    };
+
     render();
-    return { setPhase, setMuted, render };
+    return { setPhase, setMuted, setRegistered, setCaller, render };
   };
 
-  // 兩模式共用的通話核心：REGISTER → INVITE → 遠端音訊 → 靜音 → 掛斷 → teardown。
+  // 兩模式共用的通話核心。UA 建立後保持註冊：掛斷只清 session 與串流，不拆 UA；
+  // 待命（已註冊）即可收來電。session 延遲事件以 epoch 作廢，UA 事件以 uaEpoch 作廢。
   const createPhone = ({
     view,
     primaryEl,
+    registerEl,
+    acceptEl,
+    rejectEl,
     muteEl,
     errors,
     audioEl,
     getConfig,
+    getRegisterConfig,
     onActiveChange,
+    autoConnect,
   }) => {
     let ua = null;
+    // 現行 UA 的連線設定指紋：模式 B 重送不同設定時重建 UA。
+    let uaKey = null;
+    let uaEpoch = 0;
+    let connecting = false;
+    let pendingDial = null;
+    // STUN 設定屬於連線：外撥與來電接聽共用同一份。
+    let pcConfig = undefined;
     let session = null;
+    let epoch = 0;
     let remoteStream = null;
     let confirmed = false;
+    let answered = false;
     let muted = false;
-    // 註冊中／撥號中／通話中；主按鈕在這段期間是「掛斷」。
+    // 註冊中／撥號中／來電中／通話中；主按鈕在這段期間是「掛斷」。
     let active = false;
-    // 每次撥打／收線都遞增；舊 UA／session 的延遲事件靠它作廢。
-    let epoch = 0;
+
+    // 來電鈴聲：Web Audio 合成，隨 phase 進出自動啟停。AudioContext 在使用者从未
+    // 互動的頁面會被 autoplay 政策擋下（模式 A 開頁即自動註冊的情境）：靜默失敗，
+    // 視覺 UI 照常，不繞過。
+    let ringCtx = null;
+    let ringTimer = null;
+    let ringNodes = null;
+
+    const stopBurst = () => {
+      if (!ringNodes) return;
+      const [first, second, gain] = ringNodes;
+      try {
+        first.stop();
+      } catch (_) {
+        // 已結束。
+      }
+      try {
+        second.stop();
+      } catch (_) {
+        // 已結束。
+      }
+      try {
+        gain.disconnect();
+      } catch (_) {
+        // 已斷線。
+      }
+      ringNodes = null;
+    };
+
+    const ringBurst = () => {
+      if (!ringCtx) return;
+      if (ringCtx.state === "suspended" && typeof ringCtx.resume === "function") {
+        const resumed = ringCtx.resume();
+        if (resumed && typeof resumed.catch === "function") resumed.catch(() => {});
+      }
+      stopBurst();
+      const gain = ringCtx.createGain();
+      gain.gain.value = RING_VOLUME;
+      gain.connect(ringCtx.destination);
+      const end = ringCtx.currentTime + RING_ON_MS / 1000;
+      ringNodes = [
+        ...RING_TONES.map((freq) => {
+          const osc = ringCtx.createOscillator();
+          osc.frequency.value = freq;
+          osc.connect(gain);
+          osc.start();
+          osc.stop(end);
+          return osc;
+        }),
+        gain,
+      ];
+    };
+
+    const startRing = () => {
+      if (ringTimer !== null) return;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!ringCtx) {
+        try {
+          ringCtx = new Ctx();
+        } catch (_) {
+          return;
+        }
+      }
+      ringBurst();
+      ringTimer = setInterval(ringBurst, RING_ON_MS + RING_OFF_MS);
+    };
+
+    const stopRing = () => {
+      if (ringTimer !== null) {
+        clearInterval(ringTimer);
+        ringTimer = null;
+      }
+      stopBurst();
+    };
+
+    // createPhone 內唯一的 phase 出口：來電進 incoming 即響鈴，離開任何 phase 都停。
+    const setPhase = (phase) => {
+      view.setPhase(phase);
+      if (phase === "incoming") startRing();
+      else stopRing();
+    };
 
     const setBusy = (busy) => {
       active = busy;
@@ -397,14 +565,40 @@
       playRemote();
     };
 
-    const teardown = () => {
+    // 清 session 與串流；UA 保持註冊不動。掛斷／結束都先遞增 epoch，
+    // 舊 session 的延遲事件（terminate 可能同步觸發）靠它作廢。
+    const endSession = () => {
       epoch += 1;
-      const current = ua;
-      ua = null;
       session = null;
-      remoteStream = null;
+      answered = false;
       confirmed = false;
       muted = false;
+      remoteStream = null;
+      audioEl.srcObject = null;
+      setBusy(false);
+    };
+
+    const release = () => {
+      endSession();
+      setPhase("ended");
+      clearError();
+    };
+
+    const fail = (key, opts) => {
+      endSession();
+      setPhase("failed");
+      if (errors) errors.show(key, primaryEl, opts);
+    };
+
+    // 拆 UA：先作廢其事件（uaEpoch 遞增），停註冊並清空待撥設定。
+    const stopUa = () => {
+      uaEpoch += 1;
+      const current = ua;
+      ua = null;
+      uaKey = null;
+      connecting = false;
+      pendingDial = null;
+      view.setRegistered(false);
       if (current) {
         try {
           current.stop();
@@ -412,44 +606,12 @@
           // 已經停止。
         }
       }
-      audioEl.srcObject = null;
-      setBusy(false);
-      view.setPhase("idle");
-    };
-
-    const fail = (key) => {
-      teardown();
-      view.setPhase("failed");
-      if (errors) errors.show(key, primaryEl);
-    };
-
-    // 本地掛斷：先作廢 token（terminate 可能同步觸發 ended），再送 BYE 並拆掉 UA。
-    const hangup = () => {
-      const current = session;
-      session = null;
-      epoch += 1;
-      if (current) {
-        try {
-          current.terminate();
-        } catch (_) {
-          // 已經結束。
-        }
-      }
-      teardown();
-      view.setPhase("idle");
-      clearError();
-    };
-
-    const release = () => {
-      teardown();
-      view.setPhase("ended");
-      clearError();
     };
 
     const onConfirmed = (token) => {
       if (token !== epoch) return;
       confirmed = true;
-      view.setPhase("inCall");
+      setPhase("inCall");
       if (remoteStream) {
         attachStream(remoteStream);
       } else {
@@ -457,21 +619,19 @@
       }
     };
 
-    const startCall = (token, config) => {
+    const dial = (config) => {
       const currentUa = ua;
       if (!currentUa) return;
-      const pcConfig = config.stunUrl
-        ? { iceServers: [{ urls: config.stunUrl }] }
-        : undefined;
+      const token = ++epoch;
+      view.setCaller("");
+      setBusy(true);
+      setPhase("dialing");
       let created = null;
       try {
         created = currentUa.call(config.destination, {
           mediaConstraints: MEDIA,
           pcConfig,
           eventHandlers: {
-            progress: () => {
-              if (token === epoch) view.setPhase("dialing");
-            },
             failed: (data) => {
               if (token === epoch) fail(classifySessionFailure(data));
             },
@@ -514,26 +674,76 @@
       session = created;
     };
 
-    const start = () => {
-      if (active) return;
-      // 防禦性檢查：不依賴初始 disabled，非安全來源或無 mediaDevices 時直接擋下。
-      if (!hasMediaCapture()) {
-        if (errors) errors.show("insecureContext", primaryEl, { focus: false });
-        primaryEl.disabled = true;
+    // 連線設定指紋：sipUri／password／wssUrl／stunUrl 任一變更就重建 UA。
+    const connectionKey = (config) =>
+      [config.sipUri, config.password, config.wssUrl, config.stunUrl].join("\u0000");
+
+    // 來電：忙線直接以 486 回絕；待命則進 incoming，由接聽／拒絕按鈕處置。
+    // incoming session 的 progress／accepted／confirmed originator 是 local，事件方向
+    // 與外撥相反，因此不沿用外撥 handler，掛專屬的一組。
+    const onIncoming = (incoming) => {
+      if (active || session) {
+        try {
+          incoming.terminate({ status_code: 486 });
+        } catch (_) {
+          // 已結束。
+        }
         return;
       }
-      const config = getConfig();
-      // getConfig 自己負責顯示欄位錯誤，這裡不再覆寫。
-      if (!config) return;
       const token = ++epoch;
+      session = incoming;
       setBusy(true);
       clearError();
-      unlockAudio();
-      view.setPhase("registering");
+      view.setCaller(callerLabel(incoming));
+      setPhase("incoming");
+      incoming.on("failed", (data) => {
+        if (token !== epoch) return;
+        const key = classifySessionFailure(data);
+        if (key === "withdrawn") {
+          // 對方取消或逾時未接：不是錯誤，靜默回到待命。
+          endSession();
+          setPhase("idle");
+          return;
+        }
+        fail(key);
+      });
+      // ended 只在通話建立後出現（對方 BYE）；未接聽的消逝走 failed。
+      incoming.on("ended", () => {
+        if (token === epoch) release();
+      });
+      incoming.on("confirmed", () => onConfirmed(token));
+      incoming.on("peerconnection", (data) => {
+        const pc = data.peerconnection;
+        if (!pc) return;
+        pc.addEventListener("track", (event) => {
+          if (token === epoch && event.streams && event.streams[0]) {
+            attachStream(event.streams[0]);
+          }
+        });
+        pc.addEventListener("connectionstatechange", () => {
+          if (token === epoch && pc.connectionState === "failed") {
+            fail("mediaFailed");
+          }
+        });
+      });
+    };
+
+    // 建（或重建）UA 並註冊。dialConfig 非 null → 註冊完成後撥打；null → 只註冊待命。
+    const buildUa = (config, dialConfig) => {
+      stopUa();
       if (!disableDebug()) {
         fail("libraryMissing");
         return;
       }
+      const token = uaEpoch;
+      uaKey = connectionKey(config);
+      pcConfig = config.stunUrl
+        ? { iceServers: [{ urls: config.stunUrl }] }
+        : undefined;
+      connecting = true;
+      pendingDial = dialConfig || null;
+      setBusy(true);
+      setPhase("registering");
       try {
         ua = new JsSIP.UA({
           uri: config.sipUri,
@@ -547,22 +757,128 @@
         return;
       }
       ua.on("registered", () => {
-        if (token !== epoch || !ua || session) return;
-        startCall(token, config);
+        if (token !== uaEpoch) return;
+        view.setRegistered(true);
+        if (!connecting) return;
+        connecting = false;
+        const dialing = pendingDial;
+        pendingDial = null;
+        if (dialing) {
+          dial(dialing);
+          return;
+        }
+        setBusy(false);
+        setPhase("idle");
+      });
+      ua.on("unregistered", () => {
+        if (token !== uaEpoch) return;
+        view.setRegistered(false);
       });
       ua.on("registrationFailed", (data) => {
-        if (token === epoch) fail(classifyRegistrationFailure(data));
+        if (token !== uaEpoch) return;
+        const key = classifyRegistrationFailure(data);
+        // 註冊失敗的 UA 收不到來電，直接拆除；下一次送出時重建。
+        stopUa();
+        fail(key);
+      });
+      ua.on("newRTCSession", (data) => {
+        if (token !== uaEpoch) return;
+        if (!data || data.originator !== "remote" || !data.session) return;
+        onIncoming(data.session);
       });
       ua.start();
     };
 
-    // 同一個主按鈕：待命時撥打，註冊中／撥號中／通話中則掛斷。
+    const start = () => {
+      if (active) return;
+      // 防禦性檢查：不依賴初始 disabled，非安全來源或無 mediaDevices 時直接擋下。
+      if (!hasMediaCapture()) {
+        if (errors) errors.show("insecureContext", primaryEl, { focus: false });
+        primaryEl.disabled = true;
+        return;
+      }
+      const config = getConfig();
+      // getConfig 自己負責顯示欄位錯誤，這裡不再覆寫。
+      if (!config) return;
+      clearError();
+      unlockAudio();
+      if (ua && uaKey === connectionKey(config)) {
+        dial(config);
+        return;
+      }
+      // 無 UA 或連線設定變更：建（重建）UA，註冊完成後撥打。
+      buildUa(config, config);
+    };
+
+    // 同一個主按鈕：待命時撥打，註冊中／撥號中／通話中則掛斷（incoming 時由 CSS 隱藏）。
+    const hangup = () => {
+      if (!session) {
+        // 註冊中取消：未註冊完成的 UA 整組拆除，下一次送出時重建。
+        stopUa();
+        endSession();
+        setPhase("idle");
+        clearError();
+        return;
+      }
+      const current = session;
+      endSession();
+      try {
+        current.terminate();
+      } catch (_) {
+        // 已經結束。
+      }
+      setPhase("idle");
+      clearError();
+    };
+
     primaryEl.addEventListener("click", () => {
       if (active) {
         hangup();
         return;
       }
       start();
+    });
+
+    // 註冊：只驗連線欄位（不含目的地），一律重建 UA 並註冊待命，不自動撥號。
+    if (registerEl) {
+      registerEl.addEventListener("click", () => {
+        if (active || typeof getRegisterConfig !== "function") return;
+        // 防禦性檢查：view render 已停用非安全來源的註冊鍵，不依賴初始 disabled。
+        if (!hasMediaCapture()) return;
+        const config = getRegisterConfig();
+        if (!config) return;
+        clearError();
+        buildUa(config, null);
+      });
+    }
+
+    // 接聽：answer() 必須在手勢內同步呼叫（getUserMedia 手勢限制），不得延後。
+    acceptEl.addEventListener("click", () => {
+      const current = session;
+      if (!current || answered) return;
+      unlockAudio();
+      try {
+        current.answer({ mediaConstraints: MEDIA, pcConfig });
+      } catch (_) {
+        // session 已被結束：ended／failed handler 已善後。
+        return;
+      }
+      answered = true;
+      setPhase("dialing");
+    });
+
+    // 拒絕：未接聽的 incoming 以 603 Decline 回絕。
+    rejectEl.addEventListener("click", () => {
+      const current = session;
+      if (!current || answered) return;
+      endSession();
+      try {
+        current.terminate({ status_code: 603 });
+      } catch (_) {
+        // 已經結束。
+      }
+      setPhase("idle");
+      clearError();
     });
 
     if (muteEl) {
@@ -578,6 +894,12 @@
           view.setMuted(true);
         }
       });
+    }
+
+    // 模式 A：頁面載入即建 UA 註冊待命（之後 idle 可收來電）；JsSIP 缺失不搶焦點。
+    if (autoConnect && hasMediaCapture()) {
+      if (!disableDebug()) fail("libraryMissing", { focus: false });
+      else buildUa(autoConnect, null);
     }
   };
 
@@ -622,11 +944,27 @@
       attrs: { type: "button", "aria-pressed": "false" },
     });
     muteEl.disabled = true;
+    const acceptEl = el("button", {
+      className: "accept",
+      text: TEXT.action.accept,
+      attrs: { type: "button" },
+    });
+    const rejectEl = el("button", {
+      className: "reject",
+      text: TEXT.action.reject,
+      attrs: { type: "button" },
+    });
+    acceptEl.disabled = true;
+    rejectEl.disabled = true;
+    const callerEl = callerLine();
     const dock = callDock({
       statusEl,
       timerEl,
       primaryEl,
       muteEl,
+      callerEl,
+      acceptEl,
+      rejectEl,
       destinationEl: destinationLine(TEXT.destinationSummary, "destinationSummary"),
     });
 
@@ -647,6 +985,9 @@
       timerEl,
       dockEl: dock,
       primaryEl,
+      acceptEl,
+      rejectEl,
+      callerEl,
       muteEl,
     });
     onTextChange(() => {
@@ -663,10 +1004,13 @@
     createPhone({
       view,
       primaryEl,
+      acceptEl,
+      rejectEl,
       muteEl,
       errors,
       audioEl,
       getConfig: () => config,
+      autoConnect: config,
     });
   };
 
@@ -831,13 +1175,41 @@
       text: TEXT.action.start,
       attrs: { type: "button" },
     });
+    const registerEl = el("button", {
+      className: "register",
+      text: TEXT.action.register,
+      attrs: { type: "button" },
+    });
     const muteEl = el("button", {
       className: "mute",
       text: TEXT.action.mute,
       attrs: { type: "button", "aria-pressed": "false" },
     });
     muteEl.disabled = true;
-    const dock = callDock({ statusEl, timerEl, primaryEl, muteEl, destinationEl });
+    const acceptEl = el("button", {
+      className: "accept",
+      text: TEXT.action.accept,
+      attrs: { type: "button" },
+    });
+    const rejectEl = el("button", {
+      className: "reject",
+      text: TEXT.action.reject,
+      attrs: { type: "button" },
+    });
+    acceptEl.disabled = true;
+    rejectEl.disabled = true;
+    const callerEl = callerLine();
+    const dock = callDock({
+      statusEl,
+      timerEl,
+      primaryEl,
+      registerEl,
+      muteEl,
+      destinationEl,
+      callerEl,
+      acceptEl,
+      rejectEl,
+    });
     dialerColumn.append(dialerPanel, errorEl);
 
     const detailsAttrs = window.matchMedia("(min-width: 901px)").matches ? { open: "" } : {};
@@ -905,12 +1277,37 @@
       return result.config;
     };
 
+    // 註冊鍵用：只驗連線欄位（sipUri／password／wssUrl／stunUrl），不含目的地；
+    // 錯誤一律展開連線設定讓使用者看到被標記的欄位。
+    const getRegisterConfig = () => {
+      const read = (key, trim = true) => (trim ? inputs[key].value.trim() : inputs[key].value);
+      const raw = {
+        sipUri: read("sipUri"),
+        password: read("password", false),
+        wssUrl: read("wssUrl"),
+        stunUrl: read("stunUrl"),
+      };
+      Object.values(inputs).forEach((input) => input.removeAttribute("aria-invalid"));
+      const result = validateConnectionConfig(raw);
+      if (!result.ok) {
+        details.open = true;
+        errors.show(result.key, inputs[result.field]);
+        return null;
+      }
+      errors.clear();
+      return result.config;
+    };
+
     const view = createCallView({
       stage,
       statusEl,
       timerEl,
       dockEl: dock,
       primaryEl,
+      registerEl,
+      acceptEl,
+      rejectEl,
+      callerEl,
       muteEl,
     });
     onTextChange(() => {
@@ -928,10 +1325,14 @@
     createPhone({
       view,
       primaryEl,
+      registerEl,
+      acceptEl,
+      rejectEl,
       muteEl,
       errors,
       audioEl,
       getConfig,
+      getRegisterConfig,
       onActiveChange: (busy) => {
         lockables.forEach((node) => {
           node.disabled = busy;
