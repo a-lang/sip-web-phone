@@ -6,7 +6,7 @@
 
 `sip-web-phone` is a static browser SIP phone: the browser connects directly to a SIP server over WSS to register and place calls to a SIP URI or number, with call audio carried over WebRTC/getUserMedia. The frontend uses vendored JsSIP 3.13.9 (no CDN); there is no backend and no build step. `web_voice/static/` is the complete artifact — point the web root at that directory and any static file server can serve it.
 
-The page has two modes. Mode A reads four required fields (SIP URI, password, WSS URL, destination) from a local `config.js`, leaving only the primary and mute buttons to operate; mode B ships with no preloaded values, so users enter their SIP URI, password, WSS URL and destination on the page, with credentials held only in memory. Both modes share the same call state, timer and mute control.
+The page has two modes. Mode A reads four required fields (SIP URI, password, WSS URL, destination) from a local `config.js`, leaving only the primary and mute buttons to operate (answer and reject buttons appear during incoming calls); mode B ships with no preloaded values, so users enter their SIP URI, password, WSS URL and destination on the page, with credentials held only in memory, plus a Register button that connects and waits without dialing. Both modes share the same call state, timer and mute control, and the same incoming-call handling: the UA stays registered after the page loads (mode A) or the user presses Register/Call (mode B), survives hangup, and can receive, answer, and reject incoming calls while idle.
 
 Placing calls requires your own SIP account and WSS server, and opening the page over HTTPS or localhost; plain `http://` LAN addresses are non-secure contexts and allow viewing only. This project contains only frontend static files — no server-side component and no SIP account.
 
@@ -36,8 +36,8 @@ The mode is decided when `app.js` reads `window.WEB_PHONE_CONFIG` and calls `cor
 
 | Scenario | Mode | Screen |
 |---|---|---|
-| Preloaded complete settings | A: two-button | `0 input`／`2 buttons`／`1 audio`; one card and one dock, destination shown only as the label "Destination set" |
-| No preload or incomplete settings | B: full dial pad | `5 input`／`16 buttons`／`5 label`／`1 details`／`1 audio`; dial pad, backspace, clear, and connection settings |
+| Preloaded complete settings | A: two-button | `0 input`／`4 buttons` (call, mute, answer, reject)／`1 audio`; one card and one dock, destination shown only as the label "Destination set" |
+| No preload or incomplete settings | B: full dial pad | `5 input`／`19 buttons` (16 keys plus register, answer, reject)／`5 label`／`1 details`／`1 audio`; dial pad, backspace, clear, and connection settings |
 
 A preference bar sits above the app with two controls: theme (Paper / Industrial) and language (繁體中文 / English). It lives outside `#app`, uses two `<select>` elements, and is **not counted in the DOM contract above**. Preferences are stored only in the browser `localStorage` keys `swp.theme` / `swp.lang` — **never credentials**. The two stylesheets (`style.css` and `style.industrial.css`) are each complete; keep them in sync when changing shared styles. Preference-bar styling lives in `style.prefs.css` and follows the active theme through CSS variables, so the theme files do not need to change.
 
@@ -81,7 +81,7 @@ flowchart LR
 
 Calls still work normally: audio after the greeting is fine, and hearing the greeting is not a sign of whether the call succeeded. This limitation is not fixed; use Firefox if you need to hear the greeting. Technical details and measurements are in the [Chrome/Edge greeting-audio delay debugging record](docs/web-phone-welcome-debugging.md).
 
-**Outbound calls only; incoming calls cannot be answered.** After registration, the page only places a call to the configured or entered destination; there is no incoming-call handling or answer flow. See [behavior and deployment notes](docs/web-phone.md) §1.
+**Incoming calls can be answered.** While the page is open and registered, calls to this SIP account show the caller number with answer and reject buttons and a synthesized ring (440+480 Hz, 2 s on / 4 s off); if the user has never interacted with the page (mode A auto-registers on load), the browser autoplay policy may silence the ring — the visual UI is unaffected. Rejecting replies 603 Decline, a call arriving during a call gets 486 Busy Here, and a canceled or unanswered call silently returns to idle. There is no backend: a closed page receives nothing (no push notifications). See [behavior and deployment notes](docs/web-phone.md) §1.
 
 ## Files
 
