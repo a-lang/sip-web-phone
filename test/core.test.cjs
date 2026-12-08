@@ -172,6 +172,50 @@ test("validateConfig: 多錯時固定順序 required → invalidSipUri → inval
   );
 });
 
+// 註冊鍵用：只驗連線欄位（sipUri／password／wssUrl／stunUrl），不含目的地。
+test("validateConnectionConfig: 缺目的地仍通過，config 不含 destination", () => {
+  const { sipUri, password, wssUrl, stunUrl } = baseConfig();
+  const result = C.validateConnectionConfig({ sipUri, password, wssUrl, stunUrl });
+  assert.equal(result.ok, true);
+  assert.equal(result.config.sipUri, "sip:1000@example.org");
+  assert.equal(result.config.wssUrl, "wss://example.org/ws");
+  assert.equal("destination" in result.config, false);
+});
+
+test("validateConnectionConfig: 缺 wssUrl → connectionRequired/wssUrl", () => {
+  const { sipUri, password, stunUrl } = baseConfig();
+  const result = C.validateConnectionConfig({ sipUri, password, wssUrl: "  ", stunUrl });
+  assert.deepEqual(result, { ok: false, key: "connectionRequired", field: "wssUrl" });
+});
+
+test("validateConnectionConfig: 坏 SIP URI → invalidSipUri/sipUri", () => {
+  const { password, wssUrl, stunUrl } = baseConfig();
+  const result = C.validateConnectionConfig({
+    sipUri: "1000@example.org",
+    password,
+    wssUrl,
+    stunUrl,
+  });
+  assert.deepEqual(result, { ok: false, key: "invalidSipUri", field: "sipUri" });
+});
+
+test("validateConnectionConfig: 坏 WSS → invalidWssUrl/wssUrl", () => {
+  const { sipUri, password, stunUrl } = baseConfig();
+  const result = C.validateConnectionConfig({ sipUri, password, wssUrl: "ws://example.org", stunUrl });
+  assert.deepEqual(result, { ok: false, key: "invalidWssUrl", field: "wssUrl" });
+});
+
+test("validateConnectionConfig: 密碼保留原樣（不 trim）", () => {
+  const { sipUri, wssUrl, stunUrl } = baseConfig();
+  const result = C.validateConnectionConfig({ sipUri, password: "  pw  ", wssUrl, stunUrl });
+  assert.equal(result.ok, true);
+  assert.equal(result.config.password, "  pw  ");
+});
+
+test("CONNECTION_KEYS 恰為 sipUri／password／wssUrl", () => {
+  assert.deepEqual(C.CONNECTION_KEYS, ["sipUri", "password", "wssUrl"]);
+});
+
 test("classifyRegistrationFailure: 認證狀態碼與原因", () => {
   assert.equal(C.classifyRegistrationFailure({ response: { status_code: 401 } }), "authFailed");
   assert.equal(C.classifyRegistrationFailure({ response: { status_code: 403 } }), "authFailed");
@@ -204,6 +248,11 @@ test("classifySessionFailure: 媒體與其他原因", () => {
   assert.equal(C.classifySessionFailure(null), "destinationFailed");
 });
 
+test("classifySessionFailure: 來電未接聽即消逝（對方取消／逾時未接）→ withdrawn", () => {
+  assert.equal(C.classifySessionFailure({ cause: "Canceled" }), "withdrawn");
+  assert.equal(C.classifySessionFailure({ cause: "No Answer" }), "withdrawn");
+});
+
 test("classify*: 未知 cause（例如新版 JsSIP）退回 fallback", () => {
   assert.equal(
     C.classifyRegistrationFailure({ cause: "Some Brand New JsSIP Cause" }),
@@ -232,7 +281,8 @@ test("常數：FIELD_ERRORS 與 PAD_LETTERS", () => {
 // 這些字串是 app.js 的錯誤分類契約：AUTH_STATUS 是 SIP 401/403/407 狀態碼；
 // AUTH_CAUSES／MEDIA_* 是 vendored JsSIP 3.13.9 的事件 cause 常數
 //（"Authentication Error"、"Rejected" 等不是 SIP reason phrase）；
-// NotAllowedError 等三個則是 getUserMedia 的 DOMException name。
+// NotAllowedError 等三個則是 getUserMedia 的 DOMException name；WITHDRAWN_CAUSES 是來電
+// 未接聽即消逝的 cause（對方 CANCEL 的 "Canceled"、no_answer_timeout 的 "No Answer"）。
 // 快照把隱藏耦合變成顯性契約：升級 JsSIP 改動既有字串時必須在此明確更新。
 // 新增的 cause 預期退回 fallback，不視為漂移；升級時仍應人工核對是否要加入分類常數。
 test("常數快照：分類字串錨定 vendored JsSIP 3.13.9 與瀏覽器 DOMException", () => {
@@ -258,6 +308,7 @@ test("常數快照：分類字串錨定 vendored JsSIP 3.13.9 與瀏覽器 DOMEx
       "Missing SDP",
     ])
   );
+  assert.deepEqual(C.WITHDRAWN_CAUSES, new Set(["Canceled", "No Answer"]));
 });
 
 // 交叉核對隨 repo 發佈的 JsSIP 原始碼，避免升級後字串消失或改動而分類靜默退化。
@@ -279,6 +330,8 @@ test("vendor 交叉核對：cause 字串與版本存在於 jssip.min.js", () => 
     "Incompatible SDP",
     "Missing SDP",
     "User Denied Media Access",
+    "Canceled",
+    "No Answer",
   ].forEach((token) => {
     assert.equal(
       source.split(`"${token}"`).length - 1,

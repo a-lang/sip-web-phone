@@ -9,6 +9,7 @@
   const REQUIRED_KEYS = ["sipUri", "password", "wssUrl", "destination"];
   const FIELD_ERRORS = new Set([
     "required",
+    "connectionRequired",
     "invalidSipUri",
     "invalidWssUrl",
     "invalidDestination",
@@ -28,6 +29,9 @@
     "Incompatible SDP",
     "Missing SDP",
   ]);
+  // 來電未接聽即消逝：對方 CANCEL（cause "Canceled"）或 no_answer_timeout 逾時
+  //（cause "No Answer"）。不是錯誤，UI 靜默回到待命。
+  const WITHDRAWN_CAUSES = new Set(["Canceled", "No Answer"]);
   // 真實電話撥盤：與 I18N.pad 同序；數字／符號不翻譯。
   const PAD_LETTERS = ["", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ", "", "+", ""];
 
@@ -47,14 +51,17 @@
         idle: "準備通話",
         registering: "正在註冊",
         dialing: "正在撥打",
+        incoming: "來電中",
         inCall: "通話中",
         ended: "通話已結束",
         failed: "通話失敗",
       },
       status: {
         idle: "待命",
+        registered: "已註冊",
         registering: "註冊中",
         dialing: "撥號中",
+        incoming: "來電",
         inCall: "通話中",
         muted: "靜音中",
         ended: "已結束",
@@ -63,10 +70,13 @@
       action: {
         start: "開始撥打",
         hangup: "掛斷",
+        accept: "接聽",
+        reject: "拒絕",
         mute: "靜音",
         unmute: "取消靜音",
         backspace: "退格",
         clear: "清除",
+        register: "註冊",
       },
       timer: {
         idle: "--:--",
@@ -97,6 +107,8 @@
       error: {
         required:
           "缺少必填欄位：SIP URI、密碼、WSS URL 與目的 URI 皆為必填。請補齊後再試一次。",
+        connectionRequired:
+          "缺少必填欄位：SIP URI、密碼與 WSS URL 皆為必填。請補齊後再試一次。",
         invalidSipUri:
           "SIP URI 格式無效：需以 sip: 或 sips: 開頭，並包含非空的帳號與主機，且不得有空白。請修正 SIP URI 後再試一次。",
         invalidWssUrl:
@@ -131,14 +143,17 @@
         idle: "Ready to call",
         registering: "Registering",
         dialing: "Dialing",
+        incoming: "Incoming call",
         inCall: "In call",
         ended: "Call ended",
         failed: "Call failed",
       },
       status: {
         idle: "Idle",
+        registered: "Registered",
         registering: "Registering",
         dialing: "Dialing",
+        incoming: "Incoming",
         inCall: "In call",
         muted: "Muted",
         ended: "Ended",
@@ -147,10 +162,13 @@
       action: {
         start: "Call",
         hangup: "Hang up",
+        accept: "Answer",
+        reject: "Reject",
         mute: "Mute",
         unmute: "Unmute",
         backspace: "Backspace",
         clear: "Clear",
+        register: "Register",
       },
       timer: {
         idle: "--:--",
@@ -181,6 +199,8 @@
       error: {
         required:
           "Missing required fields: SIP URI, password, WSS URL, and destination URI are all required. Fill them in and try again.",
+        connectionRequired:
+          "Missing required fields: SIP URI, password, and WSS URL are all required. Fill them in and try again.",
         invalidSipUri:
           "Invalid SIP URI: it must start with sip: or sips:, include a non-empty account and host, and contain no spaces. Fix the SIP URI and try again.",
         invalidWssUrl:
@@ -284,6 +304,32 @@
     return { ok: true, config };
   };
 
+  // 註冊用驗證：只檢查連線欄位（sipUri／password／wssUrl，stunUrl 選填），
+  // 不含 destination——註冊待命收來電不需要目的地。
+  const CONNECTION_KEYS = ["sipUri", "password", "wssUrl"];
+  const validateConnectionConfig = (raw) => {
+    const read = (key, trim = true) => {
+      const value = raw ? raw[key] : undefined;
+      if (typeof value !== "string") return "";
+      return trim ? value.trim() : value;
+    };
+    const config = {
+      sipUri: read("sipUri"),
+      password: read("password", false),
+      wssUrl: read("wssUrl"),
+      stunUrl: read("stunUrl"),
+    };
+    const missing = CONNECTION_KEYS.find((key) => config[key].trim() === "");
+    if (missing) return { ok: false, key: "connectionRequired", field: missing };
+    if (!isValidSipUri(config.sipUri)) {
+      return { ok: false, key: "invalidSipUri", field: "sipUri" };
+    }
+    if (!isValidWssUrl(config.wssUrl)) {
+      return { ok: false, key: "invalidWssUrl", field: "wssUrl" };
+    }
+    return { ok: true, config };
+  };
+
   const classifyRegistrationFailure = (data) => {
     const status = data && data.response ? data.response.status_code : null;
     const cause = data ? data.cause : null;
@@ -294,6 +340,7 @@
   const classifySessionFailure = (data) => {
     const cause = data ? data.cause : null;
     const name = cause && typeof cause === "object" ? cause.name : cause;
+    if (WITHDRAWN_CAUSES.has(name)) return "withdrawn";
     if (MEDIA_PERMISSION_CAUSES.has(name)) return "mediaPermissionDenied";
     if (MEDIA_CAUSES.has(name)) return "mediaFailed";
     return "destinationFailed";
@@ -315,6 +362,7 @@
     AUTH_CAUSES,
     MEDIA_PERMISSION_CAUSES,
     MEDIA_CAUSES,
+    WITHDRAWN_CAUSES,
     PAD_LETTERS,
     I18N,
     THEMES,
@@ -326,6 +374,8 @@
     resolveDestination,
     isValidWssUrl,
     validateConfig,
+    CONNECTION_KEYS,
+    validateConnectionConfig,
     classifyRegistrationFailure,
     classifySessionFailure,
     formatElapsed,

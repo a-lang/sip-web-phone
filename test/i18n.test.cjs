@@ -91,6 +91,7 @@ test("t：取英文錯誤文案，不存在的 path 回 undefined 不拋錯", ()
 // 寫進 errorEl.textContent — 這裡把 key 集合與非空文案一起訂為契約。
 const ERROR_KEYS = [
   "required",
+  "connectionRequired",
   "invalidSipUri",
   "invalidWssUrl",
   "invalidDestination",
@@ -111,6 +112,34 @@ test("error key：所有 runtime key 在兩語系都有非空文案", () => {
       assert.equal(typeof text, "string", `${code}.error.${key}`);
       assert.notEqual(text.trim(), "", `${code}.error.${key} 不可為空`);
     }
+  }
+});
+
+// 來電詞條：接聽／拒絕按鈕與來電狀態由 view render() 寫入，不走 data-i18n，
+// 兩語同時漏一個 key 時 leaf 對稱測試抓不到，因此逐一錨定這五個 key。
+test("來電詞條：incoming／registered／accept／reject 兩語系都有非空文案", () => {
+  const KEYS = [
+    "heading.incoming",
+    "status.incoming",
+    "status.registered",
+    "action.accept",
+    "action.reject",
+  ];
+  for (const code of C.LANGUAGES) {
+    KEYS.forEach((key) => {
+      const text = C.t(code, key);
+      assert.equal(typeof text, "string", `${code}.${key} 必須存在`);
+      assert.notEqual(text.trim(), "", `${code}.${key} 不可為空`);
+    });
+  }
+});
+
+// 註冊鍵文案由 view render() 寫入，不走 data-i18n，錨定避免兩語同時漏掉。
+test("註冊鍵文案：action.register 兩語系都有非空文案", () => {
+  for (const code of C.LANGUAGES) {
+    const text = C.t(code, "action.register");
+    assert.equal(typeof text, "string", `${code}.action.register 必須存在`);
+    assert.notEqual(text.trim(), "", `${code}.action.register 不可為空`);
   }
 });
 

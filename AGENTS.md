@@ -18,7 +18,7 @@
 
 - 無 build 的靜態專案：不得引入 bundler、framework、npm 套件或 build 步驟。
 - 能用 50 行解決就不寫 200 行；不加沒被要求的彈性與可配置性。
-- 只做外撥。除非使用者明確要求，不加來電接聽、不提供 HTTPS／tunnel 解法。
+- 外撥＋來電接聽（含合成鈴聲）。不提供 HTTPS／tunnel 解法；不加來電轉接、通話保持、推送通知（無後端）。
 - 最小變更：只改與需求直接相關的程式碼，不順手重構、不改無關樣式。
 
 ## SOLID（映射到本專案分層）
@@ -33,7 +33,7 @@
 
 - **憑證**：`config.js` 不入版控、不進文件與日誌；分享與排查一律用假值。模式 B 帳密只存在記憶體；偏好只寫 `localStorage` 的 `swp.theme`／`swp.lang`，絕不放憑證。建立任何 JsSIP 物件前先 `JsSIP.debug.disable()`。
 - **vendored**：`vendor/jssip.min.js` 不修改、不升級、不換來源。
-- **DOM 契約**：模式 A = `0 input`／`2 buttons`／`1 audio`；模式 B = `5 input`／`16 buttons`／`5 label`／`1 details`／`1 audio`。改動模式專屬 DOM 後對照 README 表格。
+- **DOM 契約**：模式 A = `0 input`／`4 buttons`／`1 audio`；模式 B = `5 input`／`19 buttons`／`5 label`／`1 details`／`1 audio`。改動模式專屬 DOM 後對照 README 表格。
 - **雙語**：文案唯一來源是 `core.js` 的 `I18N`；改文案 zh-Hant 與 en 兩份同步，且 `test/i18n.test.cjs` 必須通過。
 - **雙主題**：`style.css`（Paper）與 `style.industrial.css`（Industrial）各自完整，共用樣式兩份都要改；偏好列樣式只放 `style.prefs.css`。
 - **secure context**：非 secure context 不建立 UA、不請求麥克風；這是瀏覽器硬限制，不繞過、不企圖修復。
