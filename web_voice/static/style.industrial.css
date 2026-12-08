@@ -97,11 +97,11 @@ body.mode-a::after {
 }
 
 body.mode-a {
-  padding: clamp(20px, 4vw, 56px);
+  padding: clamp(4px, 0.6vw, 8px) clamp(20px, 4vw, 56px) clamp(20px, 4vw, 56px);
 }
 
 body.mode-b {
-  padding: clamp(20px, 4vw, 56px);
+  padding: clamp(4px, 0.6vw, 8px) clamp(20px, 4vw, 56px) clamp(20px, 4vw, 56px);
 }
 
 .stage {
