@@ -26,7 +26,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 Open `http://127.0.0.1:8765/`.
 
-`index.html` loads resources via root-relative URL paths in this order (`/style.prefs.css`, `/style.css`, `/style.industrial.css`, `/config.js`, `/vendor/jssip.min.js`, `/core.js`, `/app.js`), so the web root must be `web_voice/static/`; mounting under a subpath such as `/phone/` returns 404. `--bind 127.0.0.1` limits listening to the local machine, while the default `0.0.0.0` lets anyone on the same network read `config.js`.
+`index.html` loads resources via root-relative URL paths in this order (`/style.prefs.css`, `/style.css`, `/style.industrial.css`, `/style.glass.css`, `/config.js`, `/vendor/jssip.min.js`, `/core.js`, `/app.js`), so the web root must be `web_voice/static/`; mounting under a subpath such as `/phone/` returns 404. `--bind 127.0.0.1` limits listening to the local machine, while the default `0.0.0.0` lets anyone on the same network read `config.js`.
 
 Mode B requires your own SIP account and WSS server; without them the page is view-only and cannot place calls.
 
@@ -39,7 +39,7 @@ The mode is decided when `app.js` reads `window.WEB_PHONE_CONFIG` and calls `cor
 | Preloaded complete settings | A: two-button | `0 input`／`4 buttons` (call, mute, answer, reject)／`1 audio`; one card and one dock, destination shown only as the label "Destination set" |
 | No preload or incomplete settings | B: full dial pad | `5 input`／`19 buttons` (16 keys plus register, answer, reject)／`5 label`／`1 details`／`1 audio`; dial pad, backspace, clear, and connection settings |
 
-A preference bar sits above the app with two controls: theme (Paper / Industrial) and language (繁體中文 / English). It lives outside `#app`, uses two `<select>` elements, and is **not counted in the DOM contract above**. Preferences are stored only in the browser `localStorage` keys `swp.theme` / `swp.lang` — **never credentials**. The two stylesheets (`style.css` and `style.industrial.css`) are each complete; keep them in sync when changing shared styles. Preference-bar styling lives in `style.prefs.css` and follows the active theme through CSS variables, so the theme files do not need to change.
+A preference bar sits above the app with two controls: theme (Paper / Industrial / Glass) and language (繁體中文 / English). It lives outside `#app`, uses two `<select>` elements, and is **not counted in the DOM contract above**. Preferences are stored only in the browser `localStorage` keys `swp.theme` / `swp.lang` — **never credentials**. The three stylesheets (`style.css`, `style.industrial.css`, and `style.glass.css`) are each complete; keep them in sync when changing shared styles. Preference-bar styling lives in `style.prefs.css` and follows the active theme through CSS variables, so the theme files do not need to change.
 
 In mode B the destination accepts a full SIP URI (used as-is) or a bare number of 0–9 digits with an optional leading `+`, expanded with the SIP account URI host (including port) as `sip:<number>@<host>`; the WSS host is never guessed; any other format shows an inline error on the destination field and focuses it (error key `invalidDestination`; see `docs/web-phone.md` §8 for how to resolve it). Both modes share state, timer, and mute controls; the timer starts at answer, and mute is expressed with `aria-pressed`.
 
@@ -92,6 +92,7 @@ web_voice/static/
 ├── core.js                      # validation, error classification, i18n text
 ├── style.css                    # Paper theme styling
 ├── style.industrial.css         # Industrial theme styling
+├── style.glass.css              # Glass theme styling
 ├── style.prefs.css              # preference bar styling
 ├── config.js.example            # settings sample
 ├── vendor/jssip.min.js          # vendored JsSIP
