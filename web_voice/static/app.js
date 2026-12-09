@@ -1349,6 +1349,7 @@
     document.documentElement.dataset.theme = next;
     document.getElementById("theme-paper").disabled = next !== "paper";
     document.getElementById("theme-industrial").disabled = next !== "industrial";
+    document.getElementById("theme-glass").disabled = next !== "glass";
     try {
       localStorage.setItem("swp.theme", next);
     } catch (_) {

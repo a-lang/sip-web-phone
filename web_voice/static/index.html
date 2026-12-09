@@ -8,15 +8,18 @@
   <link rel="stylesheet" href="/style.prefs.css">
   <link rel="stylesheet" href="/style.css" id="theme-paper">
   <link rel="stylesheet" href="/style.industrial.css" id="theme-industrial" disabled>
+  <link rel="stylesheet" href="/style.glass.css" id="theme-glass" disabled>
   <script>
     // 在 paint 前套用偏好，避免主題閃爍；只存主題與語言，不碰憑證。
     try {
-      const theme = localStorage.getItem("swp.theme") === "industrial" ? "industrial" : "paper";
+      const stored = localStorage.getItem("swp.theme");
+      const theme = stored === "industrial" || stored === "glass" ? stored : "paper";
       const lang = localStorage.getItem("swp.lang") === "en" ? "en" : "zh-Hant";
       document.documentElement.dataset.theme = theme;
       document.documentElement.lang = lang;
       document.getElementById("theme-paper").disabled = theme !== "paper";
       document.getElementById("theme-industrial").disabled = theme !== "industrial";
+      document.getElementById("theme-glass").disabled = theme !== "glass";
     } catch (_) {
       // 偏好不可用時用 HTML 預設值（paper + zh-Hant）。
     }
@@ -28,6 +31,7 @@
       <select id="theme-select" aria-label="Theme" data-i18n-aria="prefs.themeAria">
         <option value="paper">Paper</option>
         <option value="industrial">Industrial</option>
+        <option value="glass">Glass</option>
       </select>
     </span>
     <span class="pref pref--lang">

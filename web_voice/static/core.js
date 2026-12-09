@@ -35,7 +35,7 @@
   // 真實電話撥盤：與 I18N.pad 同序；數字／符號不翻譯。
   const PAD_LETTERS = ["", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ", "", "+", ""];
 
-  const THEMES = ["paper", "industrial"];
+  const THEMES = ["paper", "industrial", "glass"];
   const LANGUAGES = ["zh-Hant", "en"];
 
   const I18N = {

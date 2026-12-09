@@ -153,6 +153,46 @@
   border-color: var(--accent-text);
 }
 
+/* 液態玻璃：近白材質、內緣白線與柔和投影；浮起用過衝減半的彈簧。 */
+[data-theme="glass"] #prefs select {
+  color: var(--text);
+  background: linear-gradient(180deg, #fcfcfd, #f6f7f9);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-md);
+  box-shadow:
+    inset 0 0 0 1.25px rgba(255, 255, 255, 0.95),
+    inset 0 0 7px 1px rgba(132, 141, 160, 0.22),
+    0 9px 22px -6px rgba(28, 37, 54, 0.2),
+    0 1px 3px rgba(28, 37, 54, 0.07);
+  transition:
+    transform var(--dur-morph) var(--ease-soft),
+    border-color 200ms var(--ease-soft),
+    box-shadow var(--dur-morph) var(--ease-soft);
+}
+
+[data-theme="glass"] #prefs select:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 0 0 1.25px rgba(255, 255, 255, 0.95),
+    inset 0 0 7px 1px rgba(132, 141, 160, 0.22),
+    0 14px 26px -8px rgba(28, 37, 54, 0.26),
+    0 1px 3px rgba(28, 37, 54, 0.07);
+}
+
+[data-theme="glass"] .pref::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(10, 132, 255, 0.16);
+}
+
+[data-theme="glass"] .pref:hover::before {
+  background: var(--accent-hover);
+}
+
+[data-theme="glass"] .pref::after {
+  border-color: var(--accent-text);
+}
+
 @media (max-width: 600px) {
   #prefs {
     gap: 6px;
@@ -208,11 +248,16 @@
 @media (prefers-reduced-motion: reduce) {
   #prefs select,
   [data-theme="paper"] #prefs select,
-  [data-theme="industrial"] #prefs select {
+  [data-theme="industrial"] #prefs select,
+  [data-theme="glass"] #prefs select {
     transition: none;
   }
 
   [data-theme="paper"] #prefs select:hover {
+    transform: none;
+  }
+
+  [data-theme="glass"] #prefs select:hover {
     transform: none;
   }
 }

@@ -35,5 +35,5 @@
 - **vendored**：`vendor/jssip.min.js` 不修改、不升級、不換來源。
 - **DOM 契約**：模式 A = `0 input`／`4 buttons`／`1 audio`；模式 B = `5 input`／`19 buttons`／`5 label`／`1 details`／`1 audio`。改動模式專屬 DOM 後對照 README 表格。
 - **雙語**：文案唯一來源是 `core.js` 的 `I18N`；改文案 zh-Hant 與 en 兩份同步，且 `test/i18n.test.cjs` 必須通過。
-- **雙主題**：`style.css`（Paper）與 `style.industrial.css`（Industrial）各自完整，共用樣式兩份都要改；偏好列樣式只放 `style.prefs.css`。
+- **三主題**：`style.css`（Paper）、`style.industrial.css`（Industrial）與 `style.glass.css`（Glass）各自完整，共用樣式三份都要改；偏好列樣式只放 `style.prefs.css`。
 - **secure context**：非 secure context 不建立 UA、不請求麥克風；這是瀏覽器硬限制，不繞過、不企圖修復。
