@@ -1,0 +1,508 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 720" width="1600" height="720" role="img" aria-labelledby="cv-title cv-desc">
+  <title id="cv-title">sip-web-phone：瀏覽器直連 SIP 的純靜態網頁式話機</title>
+  <desc id="cv-desc">瀏覽器視窗內的模式 B 話機實錄：游標依序按下清除、1、2、3 與開始撥打，經註冊中、撥號中進入通話中並按下靜音；左側為 SIP 伺服器節點，虛線 WSS 加密信令連向話機。11 秒循環。</desc>
+  <defs>
+    <style>
+      .fs { font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; }
+      .fd { font-family: "Noto Serif TC", "Songti TC", STSong, Georgia, serif; }
+      .fm { font-family: ui-monospace, "Noto Sans Mono", monospace; }
+      .num { font-variant-numeric: tabular-nums; }
+
+      /* ===== 參考結構語彙：虛線流 1.1s、封包 2.1s、脈衝 2.2s ===== */
+      @keyframes cvFlow { from { stroke-dashoffset: 12; } to { stroke-dashoffset: 0; } }
+      @keyframes cvPacket {
+        0% { transform: translateX(0); opacity: 0; }
+        14% { opacity: 1; }
+        86% { opacity: 1; }
+        100% { transform: translateX(131px); opacity: 0; }
+      }
+      @keyframes cvPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.42; } }
+      .cv-flow { animation: cvFlow 1.1s linear infinite; }
+      .cv-packet1 { animation: cvPacket 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+      .cv-packet2 { animation: cvPacket 2.1s cubic-bezier(0.4, 0, 0.2, 1) 1.05s infinite; }
+      .cv-pulse { animation: cvPulse 2.2s ease-in-out infinite; }
+      @keyframes cvBlink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+      /* ===== 11s 主循環：狀態層 opacity 切換（換算 %＝秒×100/11）===== */
+      /* 計時：00:03（0–1.6s 與 9.0–11s） */
+      @keyframes cvT03 { 0%, 14.55% { opacity: 1; } 14.7%, 81.7% { opacity: 0; } 81.82%, 100% { opacity: 1; } }
+      @keyframes cvTidle { 0%, 14.65% { opacity: 0; } 14.75%, 58.08% { opacity: 1; } 58.28%, 100% { opacity: 0; } }
+      @keyframes cvT00 { 0%, 58.08% { opacity: 0; } 58.28%, 60.81% { opacity: 1; } 60.99%, 100% { opacity: 0; } }
+      @keyframes cvT01 { 0%, 60.81% { opacity: 0; } 61.01%, 74.45% { opacity: 1; } 74.65%, 100% { opacity: 0; } }
+      @keyframes cvT02 { 0%, 74.45% { opacity: 0; } 74.65%, 81.72% { opacity: 1; } 81.92%, 100% { opacity: 0; } }
+      /* 狀態：靜音中（金）→ 待命 → 註冊中（脈衝）→ 撥號中 → 通話中（綠）→ 靜音中 */
+      @keyframes cvSmute { 0%, 14.55% { opacity: 1; } 14.7%, 69.9% { opacity: 0; } 70%, 100% { opacity: 1; } }
+      @keyframes cvSidle { 0%, 14.65% { opacity: 0; } 14.75%, 50.81% { opacity: 1; } 50.91%, 100% { opacity: 0; } }
+      @keyframes cvSreg { 0%, 50.81% { opacity: 0; } 50.91%, 54.45% { opacity: 1; } 54.65%, 100% { opacity: 0; } }
+      @keyframes cvSdial { 0%, 54.45% { opacity: 0; } 54.65%, 58.08% { opacity: 1; } 58.28%, 100% { opacity: 0; } }
+      @keyframes cvScall { 0%, 58.08% { opacity: 0; } 58.28%, 69.9% { opacity: 1; } 70%, 100% { opacity: 0; } }
+      @keyframes cvRegPing {
+        0%, 50.9% { opacity: 0; transform: scale(0.4); }
+        50.91% { opacity: 0.5; transform: scale(0.4); }
+        53% { opacity: 0; transform: scale(2.1); }
+        53.01%, 100% { opacity: 0; transform: scale(0.4); }
+      }
+      /* dock 摘要：目的地已設定（0–2.6s、3.2s 後）／尚未設定目的地（2.6–3.2s） */
+      @keyframes cvDset { 0%, 23.64% { opacity: 1; } 23.79%, 28.99% { opacity: 0; } 29.09%, 100% { opacity: 1; } }
+      @keyframes cvDempty { 0%, 23.74% { opacity: 0; } 23.84%, 28.99% { opacity: 1; } 29.09%, 100% { opacity: 0; } }
+      /* 撥盤輸入值：123 → 清除 → placeholder → 1 → 12 → 123 */
+      @keyframes cvV123 { 0%, 23.64% { opacity: 1; } 23.79%, 39.9% { opacity: 0; } 40%, 100% { opacity: 1; } }
+      @keyframes cvV1 { 0%, 29.09% { opacity: 0; } 29.19%, 34.45% { opacity: 1; } 34.65%, 100% { opacity: 0; } }
+      @keyframes cvV12 { 0%, 34.55% { opacity: 0; } 34.65%, 39.9% { opacity: 1; } 40%, 100% { opacity: 0; } }
+      @keyframes cvVph { 0%, 23.74% { opacity: 0; } 23.84%, 28.99% { opacity: 1; } 29.09%, 100% { opacity: 0; } }
+      /* focus ring 與 caret：2.85–5.6s 聚焦打字 */
+      @keyframes cvRing { 0%, 25.81% { opacity: 0; } 25.91%, 50.81% { opacity: 1; } 50.91%, 100% { opacity: 0; } }
+      @keyframes cvCaret { 0%, 26.26% { opacity: 0; } 26.36%, 50.81% { opacity: 1; } 50.91%, 100% { opacity: 0; } }
+      @keyframes cvCaretX {
+        0%, 29% { transform: translateX(0); }
+        29.09%, 34.45% { transform: translateX(9.5px); }
+        34.55%, 39.9% { transform: translateX(19px); }
+        40%, 100% { transform: translateX(28.5px); }
+      }
+      /* 主鈕：赭紅（通話）／墨黑（待命）／disabled（目的空）／hover */
+      @keyframes cvPrust { 0%, 14.55% { opacity: 1; } 14.7%, 50.81% { opacity: 0; } 50.91%, 100% { opacity: 1; } }
+      @keyframes cvPink { 0%, 14.65% { opacity: 0; } 14.75%, 23.64% { opacity: 1; } 23.79%, 29% { opacity: 0; } 29.09%, 50.81% { opacity: 1; } 50.91%, 100% { opacity: 0; } }
+      @keyframes cvPdis { 0%, 23.74% { opacity: 0; } 23.84%, 28.99% { opacity: 1; } 29.09%, 100% { opacity: 0; } }
+      @keyframes cvPhovR { 0%, 10% { opacity: 0; } 10.1%, 13.54% { opacity: 1; } 13.64%, 100% { opacity: 0; } }
+      @keyframes cvPhovI { 0%, 45.35% { opacity: 0; } 45.45%, 49.9% { opacity: 1; } 50%, 100% { opacity: 0; } }
+      @keyframes cvLstart { 0%, 14.65% { opacity: 0; } 14.75%, 50.81% { opacity: 1; } 50.91%, 100% { opacity: 0; } }
+      @keyframes cvLhang { 0%, 14.55% { opacity: 1; } 14.7%, 50.81% { opacity: 0; } 50.91%, 100% { opacity: 1; } }
+      /* 靜音鈕：按下金棕／可用／hover／disabled */
+      @keyframes cvMpress { 0%, 14.55% { opacity: 1; } 14.7%, 69.9% { opacity: 0; } 70%, 100% { opacity: 1; } }
+      @keyframes cvMenab { 0%, 58.08% { opacity: 0; } 58.28%, 69.9% { opacity: 1; } 70%, 100% { opacity: 0; } }
+      @keyframes cvMhov { 0%, 67.17% { opacity: 0; } 67.27%, 69.9% { opacity: 1; } 70%, 100% { opacity: 0; } }
+      @keyframes cvMdis { 0%, 14.65% { opacity: 0; } 14.75%, 58.08% { opacity: 1; } 58.28%, 100% { opacity: 0; } }
+      /* 撥盤鍵按下：hover 上移 1px → 按下回 0（鍵位下沉相對 hover） */
+      @keyframes cvK1t { 0%, 28.08% { transform: translateY(0); } 28.18%, 29% { transform: translateY(-1px); } 29.09%, 30.45% { transform: translateY(0); } 30.55%, 100% { transform: translateY(0); } }
+      @keyframes cvK1o { 0%, 28.08% { opacity: 0; } 28.18%, 30.45% { opacity: 1; } 30.55%, 100% { opacity: 0; } }
+      @keyframes cvK2t { 0%, 33.54% { transform: translateY(0); } 33.64%, 34.45% { transform: translateY(-1px); } 34.55%, 35.9% { transform: translateY(0); } 36%, 100% { transform: translateY(0); } }
+      @keyframes cvK2o { 0%, 33.54% { opacity: 0; } 33.64%, 35.9% { opacity: 1; } 36%, 100% { opacity: 0; } }
+      @keyframes cvK3t { 0%, 38.99% { transform: translateY(0); } 39.09%, 39.9% { transform: translateY(-1px); } 40%, 41.35% { transform: translateY(0); } 41.45%, 100% { transform: translateY(0); } }
+      @keyframes cvK3o { 0%, 38.99% { opacity: 0; } 39.09%, 41.35% { opacity: 1; } 41.45%, 100% { opacity: 0; } }
+      @keyframes cvKct { 0%, 22.63% { transform: translateY(0); } 22.73%, 23.54% { transform: translateY(-1px); } 23.64%, 24.99% { transform: translateY(0); } 25.09%, 100% { transform: translateY(0); } }
+      @keyframes cvKco { 0%, 22.63% { opacity: 0; } 22.73%, 24.99% { opacity: 1; } 25.09%, 100% { opacity: 0; } }
+      /* 漣漪：各按一下 0.45s */
+      @keyframes cvRip {
+        0% { opacity: 0; transform: scale(0.25); }
+        0.001% { opacity: 0.55; transform: scale(0.3); }
+        4% { opacity: 0; transform: scale(1.5); }
+        4.01%, 100% { opacity: 0; transform: scale(0.25); }
+      }
+      /* 游標編排：相對於靜止位 (1250,640) 的位移；多段 cubic-bezier(.42,0,.2,1)，按下 scale(.86) 約 160ms */
+      @keyframes cvCur {
+        0%, 7.27% { transform: translate(0px, 0px) scale(1); }
+        12.27%, 13.5% { transform: translate(75px, -481px) scale(1); }
+        13.64% { transform: translate(75px, -481px) scale(0.86); }
+        15.09%, 17.27% { transform: translate(75px, -481px) scale(1); }
+        22.73%, 23.5% { transform: translate(-302.5px, 0px) scale(1); }
+        23.64% { transform: translate(-302.5px, 0px) scale(0.86); }
+        25.09%, 25.45% { transform: translate(-302.5px, 0px) scale(1); }
+        28.18%, 29% { transform: translate(-618.5px, -243px) scale(1); }
+        29.09% { transform: translate(-618.5px, -243px) scale(0.86); }
+        30.2%, 30.55% { transform: translate(-618.5px, -243px) scale(1); }
+        33.64%, 34.4% { transform: translate(-437px, -243px) scale(1); }
+        34.55% { transform: translate(-437px, -243px) scale(0.86); }
+        35.64%, 36% { transform: translate(-437px, -243px) scale(1); }
+        39.09%, 39.9% { transform: translate(-256px, -243px) scale(1); }
+        40% { transform: translate(-256px, -243px) scale(0.86); }
+        41.1%, 41.45% { transform: translate(-256px, -243px) scale(1); }
+        48.18%, 49.8% { transform: translate(75px, -481px) scale(1); }
+        50% { transform: translate(75px, -481px) scale(0.86); }
+        51.1%, 51.45% { transform: translate(75px, -481px) scale(1); }
+        57.27%, 63.64% { transform: translate(0px, 0px) scale(1); }
+        68.18%, 69.8% { transform: translate(207px, -481px) scale(1); }
+        70% { transform: translate(207px, -481px) scale(0.86); }
+        71.1%, 71.45% { transform: translate(207px, -481px) scale(1); }
+        77.27%, 100% { transform: translate(0px, 0px) scale(1); }
+      }
+      .a11 { animation-duration: 11s; animation-iteration-count: infinite; animation-timing-function: linear; }
+      .t03 { animation-name: cvT03; } .tidle { animation-name: cvTidle; }
+      .t00 { animation-name: cvT00; } .t01 { animation-name: cvT01; } .t02 { animation-name: cvT02; }
+      .smute { animation-name: cvSmute; } .sidle { animation-name: cvSidle; }
+      .sreg { animation-name: cvSreg; } .sdial { animation-name: cvSdial; } .scall { animation-name: cvScall; }
+      .dset { animation-name: cvDset; } .dempty { animation-name: cvDempty; }
+      .v123 { animation-name: cvV123; } .v1 { animation-name: cvV1; } .v12 { animation-name: cvV12; } .vph { animation-name: cvVph; }
+      .ring { animation-name: cvRing; } .caret { animation-name: cvCaret; }
+      .prust { animation-name: cvPrust; } .pink { animation-name: cvPink; } .pdis { animation-name: cvPdis; }
+      .phovR { animation-name: cvPhovR; } .phovI { animation-name: cvPhovI; }
+      .lstart { animation-name: cvLstart; } .lhang { animation-name: cvLhang; }
+      .mpress { animation-name: cvMpress; } .menab { animation-name: cvMenab; } .mhov { animation-name: cvMhov; } .mdis { animation-name: cvMdis; }
+      .k1t { animation-name: cvK1t; } .k1o { animation-name: cvK1o; }
+      .k2t { animation-name: cvK2t; } .k2o { animation-name: cvK2o; }
+      .k3t { animation-name: cvK3t; } .k3o { animation-name: cvK3o; }
+      .kct { animation-name: cvKct; } .kco { animation-name: cvKco; }
+      .ping { animation-name: cvRegPing; }
+      .cx { animation-name: cvCaretX; }
+      .blink { animation: cvBlink 1s linear infinite; }
+      .cursor { animation: cvCur 11s cubic-bezier(0.42, 0, 0.2, 1) infinite; }
+      /* 個別漣漪：delay＝按下時刻－11s，讓 0–0.44s 的可見窗對齊按下時間 */
+      .rip { animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1); }
+      .r13-64 { animation-name: cvRip; animation-delay: -9.5s; }
+      .r23-64 { animation-name: cvRip; animation-delay: -8.4s; }
+      .r29-09 { animation-name: cvRip; animation-delay: -7.8s; }
+      .r34-55 { animation-name: cvRip; animation-delay: -7.2s; }
+      .r40 { animation-name: cvRip; animation-delay: -6.6s; }
+      .r50 { animation-name: cvRip; animation-delay: -5.5s; }
+      .r70 { animation-name: cvRip; animation-delay: -3.3s; }
+      /* prefers-reduced-motion：停用所有動畫，畫面即 t≈9.4s 的通話中已靜音狀態 */
+      @media (prefers-reduced-motion: reduce) {
+        * { animation: none !important; }
+      }
+    </style>
+
+    <linearGradient id="cv-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8f5ec"/>
+      <stop offset="0.55" stop-color="#f5eee0"/>
+      <stop offset="1" stop-color="#efe5d2"/>
+    </linearGradient>
+    <radialGradient id="cv-gold" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#d9a441" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#d9a441" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cv-clay" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#b85a3a" stop-opacity="0.09"/>
+      <stop offset="1" stop-color="#b85a3a" stop-opacity="0"/>
+    </radialGradient>
+
+    <filter id="cv-fx-win" x="-12%" y="-18%" width="124%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="26" flood-color="#211f1a" flood-opacity="0.13"/>
+    </filter>
+    <filter id="cv-fx-panel" x="-15%" y="-25%" width="130%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="20" flood-color="#211f1a" flood-opacity="0.16"/>
+    </filter>
+    <filter id="cv-fx-soft" x="-20%" y="-30%" width="140%" height="170%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#211f1a" flood-opacity="0.1"/>
+    </filter>
+  </defs>
+
+  <!-- ==================== ground：暖紙漸層＋產品背景曲線與光暈 ==================== -->
+  <g>
+    <rect x="0" y="0" width="1600" height="720" rx="20" fill="url(#cv-bg)"/>
+    <ellipse cx="1170" cy="120" rx="430" ry="250" fill="url(#cv-gold)"/>
+    <ellipse cx="210" cy="650" rx="380" ry="230" fill="url(#cv-clay)"/>
+    <g fill="none" stroke="#b85a3a" stroke-opacity="0.13" stroke-width="2">
+      <path d="M-160 560C180 380 310 640 610 470S1010 260 1280 410s390 10 520-120"/>
+      <path d="M-180 605C170 425 320 675 630 510s390-215 650-75 380 15 510-110"/>
+      <path d="M-200 650C160 470 330 720 650 550s380-200 640-60 370 10 500-100"/>
+    </g>
+    <g fill="#fffdf8" fill-opacity="0.5">
+      <circle cx="420" cy="218" r="4"/>
+      <circle cx="90" cy="612" r="5"/>
+      <circle cx="330" cy="646" r="3.5"/>
+    </g>
+    <rect x="0.5" y="0.5" width="1599" height="719" rx="19.5" fill="none" stroke="#211f1a" stroke-opacity="0.06"/>
+  </g>
+
+  <!-- ==================== 瀏覽器視窗（羽化窗框＋柔陰影） ==================== -->
+  <g filter="url(#cv-fx-win)">
+    <rect x="500" y="24" width="1044" height="676" rx="18" fill="#fffdf8" stroke="#211f1a" stroke-opacity="0.08"/>
+  </g>
+  <!-- 44px 瀏覽器列：三圓點、網址 pill、重新整理 -->
+  <g>
+    <rect x="500" y="24" width="1044" height="44" rx="18" fill="#f2ead9"/>
+    <rect x="500" y="42" width="1044" height="26" fill="#f2ead9"/>
+    <line x1="500" y1="68.5" x2="1544" y2="68.5" stroke="#211f1a" stroke-opacity="0.08"/>
+    <rect x="500" y="24" width="1044" height="676" rx="18" fill="none" stroke="#211f1a" stroke-opacity="0.08"/>
+    <circle cx="524" cy="46" r="4.5" fill="#c96b4a"/>
+    <circle cx="540" cy="46" r="4.5" fill="#d9a441"/>
+    <circle cx="556" cy="46" r="4.5" fill="#3f6b57"/>
+    <rect x="640" y="35" width="400" height="22" rx="11" fill="#fffdf8" stroke="#211f1a" stroke-opacity="0.07"/>
+    <rect x="651" y="45.5" width="5.6" height="4.6" rx="1.2" fill="#3f6b57"/>
+    <path d="M652.6 45.5v-1.4a1.9 1.9 0 0 1 3.8 0v1.4" fill="none" stroke="#3f6b57" stroke-width="1.1"/>
+    <text x="664" y="49.5" class="fm" font-size="11.5" fill="#211f1a">https://phone.example.invalid/</text>
+    <g transform="translate(1487 39) scale(0.58)" fill="none" stroke="#6f675a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
+      <path d="M21 3v5h-5"/>
+    </g>
+  </g>
+
+  <!-- ==================== 視窗內容：完整模式 B（緊湊重繪） ==================== -->
+  <!-- 列 1：品牌列＋偏好列 -->
+  <g>
+    <circle cx="537" cy="100" r="11" fill="#211f1a"/>
+    <circle cx="537" cy="100" r="6.2" fill="rgba(244,226,188,0.18)"/>
+    <circle cx="537" cy="100" r="3.5" fill="none" stroke="#f4e2bc" stroke-width="1.5"/>
+    <text x="554" y="105.5" class="fs" font-size="14" font-weight="700" letter-spacing="-0.28" fill="#211f1a">網頁 SIP 話機</text>
+    <rect x="1336" y="88" width="84" height="24" rx="7" fill="#fffdf8" stroke="#e8dcc6"/>
+    <text x="1348" y="104" class="fs" font-size="12" fill="#211f1a">Paper</text>
+    <path d="M1404 96.5l3.2 3.2 3.2-3.2" fill="none" stroke="#6f675a" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="1432" y="88" width="86" height="24" rx="7" fill="#fffdf8" stroke="#e8dcc6"/>
+    <text x="1444" y="104" class="fs" font-size="12" fill="#211f1a">繁體中文</text>
+    <path d="M1500 96.5l3.2 3.2 3.2-3.2" fill="none" stroke="#6f675a" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- 列 2：dock（狀態／目的地／計時＋主鈕／靜音） -->
+  <g filter="url(#cv-fx-soft)">
+    <rect x="526" y="124" width="992" height="70" rx="20" fill="rgba(255,253,248,0.9)" stroke="rgba(232,220,198,0.78)"/>
+  </g>
+  <g>
+    <!-- 狀態疊層：靜音中（金）／待命／註冊中／撥號中／通話中（綠） -->
+    <g class="a11 smute">
+      <circle cx="549" cy="159" r="8" fill="rgba(217,164,65,0.16)"/>
+      <circle cx="549" cy="159" r="4" fill="#d9a441"/>
+      <text x="561" y="163.5" class="fs" font-size="13" font-weight="650" letter-spacing="0.52" fill="#8a6535">通話中</text>
+    </g>
+    <g class="a11 sidle" opacity="0">
+      <circle cx="549" cy="159" r="8" fill="rgba(163,154,139,0.14)"/>
+      <circle cx="549" cy="159" r="4" fill="#a39a8b"/>
+      <text x="561" y="163.5" class="fs" font-size="13" font-weight="650" letter-spacing="0.52" fill="#6f675a">待命</text>
+    </g>
+    <g class="a11 sreg" opacity="0">
+      <circle cx="549" cy="159" r="8" fill="rgba(184,90,58,0.14)"/>
+      <circle cx="549" cy="159" r="4" fill="#b85a3a" class="cv-pulse"/>
+      <text x="561" y="163.5" class="fs" font-size="13" font-weight="650" letter-spacing="0.52" fill="#a34c30">註冊中</text>
+    </g>
+    <g class="a11 sdial" opacity="0">
+      <circle cx="549" cy="159" r="8" fill="rgba(184,90,58,0.14)"/>
+      <circle cx="549" cy="159" r="4" fill="#b85a3a"/>
+      <text x="561" y="163.5" class="fs" font-size="13" font-weight="650" letter-spacing="0.52" fill="#a34c30">撥號中</text>
+    </g>
+    <g class="a11 scall" opacity="0">
+      <circle cx="549" cy="159" r="8" fill="rgba(63,107,87,0.14)"/>
+      <circle cx="549" cy="159" r="4" fill="#3f6b57"/>
+      <text x="561" y="163.5" class="fs" font-size="13" font-weight="650" letter-spacing="0.52" fill="#3f6b57">通話中</text>
+    </g>
+    <!-- 註冊中的赭紅 ping 光環 -->
+    <g transform="translate(549,159)">
+      <g class="a11 ping" opacity="0">
+        <circle r="10" fill="none" stroke="#b85a3a" stroke-width="1.5"/>
+      </g>
+    </g>
+    <!-- dock 目的地摘要 -->
+    <g class="a11 dset">
+      <text x="648" y="163" class="fs" font-size="13" font-weight="600" letter-spacing="0.26" fill="#6f675a">目的地已設定</text>
+    </g>
+    <g class="a11 dempty" opacity="0">
+      <text x="648" y="163" class="fs" font-size="13" font-weight="600" letter-spacing="0.26" fill="#786e5f">尚未設定目的地</text>
+    </g>
+    <!-- 計時疊層 -->
+    <g class="a11 t03 num">
+      <text x="760" y="163.5" class="fs num" font-size="17" font-weight="750" letter-spacing="0.5" fill="#211f1a">00:03</text>
+    </g>
+    <g class="a11 tidle num" opacity="0">
+      <text x="760" y="163.5" class="fs num" font-size="17" font-weight="600" letter-spacing="0.5" fill="#786e5f">--:--</text>
+    </g>
+    <g class="a11 t00 num" opacity="0">
+      <text x="760" y="163.5" class="fs num" font-size="17" font-weight="750" letter-spacing="0.5" fill="#211f1a">00:00</text>
+    </g>
+    <g class="a11 t01 num" opacity="0">
+      <text x="760" y="163.5" class="fs num" font-size="17" font-weight="750" letter-spacing="0.5" fill="#211f1a">00:01</text>
+    </g>
+    <g class="a11 t02 num" opacity="0">
+      <text x="760" y="163.5" class="fs num" font-size="17" font-weight="750" letter-spacing="0.5" fill="#211f1a">00:02</text>
+    </g>
+    <!-- 主鈕疊層：赭紅（通話）／墨黑／disabled／hover -->
+    <g class="a11 prust">
+      <rect x="1250" y="132" width="150" height="54" rx="14" fill="#a34c30"/>
+    </g>
+    <g class="a11 pink" opacity="0">
+      <rect x="1250" y="132" width="150" height="54" rx="14" fill="#211f1a"/>
+    </g>
+    <g class="a11 pdis" opacity="0">
+      <rect x="1250" y="132" width="150" height="54" rx="14" fill="#7c7365"/>
+    </g>
+    <g class="a11 phovR" opacity="0">
+      <rect x="1250" y="132" width="150" height="54" rx="14" fill="#9a4a2e"/>
+    </g>
+    <g class="a11 phovI" opacity="0">
+      <rect x="1250" y="132" width="150" height="54" rx="14" fill="#2a2117"/>
+    </g>
+    <g class="a11 lstart" opacity="0">
+      <text x="1325" y="164" text-anchor="middle" class="fs" font-size="14" font-weight="700" fill="#fffdf8">開始撥打</text>
+    </g>
+    <g class="a11 lhang">
+      <text x="1325" y="164" text-anchor="middle" class="fs" font-size="14" font-weight="700" fill="#fffdf8">掛斷</text>
+    </g>
+    <!-- 靜音鈕疊層：按下金棕／可用／hover／disabled -->
+    <g class="a11 mpress">
+      <rect x="1408" y="132" width="98" height="54" rx="14" fill="#f4e2bc" stroke="#8a6535"/>
+      <text x="1457" y="163.5" text-anchor="middle" class="fs" font-size="13" font-weight="650" fill="#6d4724">取消靜音</text>
+    </g>
+    <g class="a11 menab" opacity="0">
+      <rect x="1408" y="132" width="98" height="54" rx="14" fill="rgba(255,253,248,0.76)" stroke="#9a8b72"/>
+      <text x="1457" y="163.5" text-anchor="middle" class="fs" font-size="13" font-weight="650" fill="#211f1a">靜音</text>
+    </g>
+    <g class="a11 mhov" opacity="0">
+      <rect x="1408" y="132" width="98" height="54" rx="14" fill="#fffdf8" stroke="#a34c30"/>
+      <text x="1457" y="163.5" text-anchor="middle" class="fs" font-size="13" font-weight="650" fill="#211f1a">靜音</text>
+    </g>
+    <g class="a11 mdis" opacity="0">
+      <rect x="1408" y="132" width="98" height="54" rx="14" fill="#f5f1e8" stroke="#c9bda8" stroke-dasharray="4 3"/>
+      <text x="1457" y="163.5" text-anchor="middle" class="fs" font-size="13" font-weight="650" fill="#a39a8b">靜音</text>
+    </g>
+  </g>
+
+  <!-- 列 3 左：撥盤卡（最大最亮） -->
+  <g filter="url(#cv-fx-panel)">
+    <rect x="526" y="208" width="570" height="474" rx="24" fill="rgba(255,253,248,0.95)" stroke="rgba(232,220,198,0.9)"/>
+  </g>
+  <g>
+    <text x="546" y="246" class="fs" font-size="11.5" font-weight="750" letter-spacing="2.3" fill="#a34c30">WEB PHONE</text>
+    <text x="546" y="276" class="fd" font-size="24" font-weight="500" letter-spacing="-0.84" fill="#211f1a">開始一通電話</text>
+    <text x="546" y="296" class="fs" font-size="12.5" fill="#6f675a">輸入目的 URI，或使用下方撥盤。</text>
+    <text x="546" y="316" class="fs" font-size="11" font-weight="650" fill="#6f675a">目的 URI／號碼</text>
+    <rect x="546" y="322" width="530" height="44" rx="14" fill="#fffdf8" stroke="#9a8b72"/>
+    <!-- 輸入值疊層 -->
+    <g class="a11 v123">
+      <text x="560" y="349" class="fs" font-size="15" font-weight="550" fill="#211f1a">123</text>
+    </g>
+    <g class="a11 v1" opacity="0">
+      <text x="560" y="349" class="fs" font-size="15" font-weight="550" fill="#211f1a">1</text>
+    </g>
+    <g class="a11 v12" opacity="0">
+      <text x="560" y="349" class="fs" font-size="15" font-weight="550" fill="#211f1a">12</text>
+    </g>
+    <g class="a11 vph" opacity="0">
+      <text x="560" y="349" class="fs" font-size="15" font-weight="550" fill="#786e5f">sip:echo@example.org 或 710</text>
+    </g>
+    <!-- focus ring＋caret -->
+    <g class="a11 ring" opacity="0">
+      <rect x="545.25" y="321.25" width="531.5" height="45.5" rx="14.75" fill="none" stroke="#b85a3a" stroke-width="1.5"/>
+      <rect x="543.25" y="319.25" width="535.5" height="49.5" rx="16.75" fill="none" stroke="rgba(184,90,58,0.18)" stroke-width="4"/>
+    </g>
+    <g class="a11 caret" opacity="0">
+      <g class="a11 cx">
+        <rect x="560" y="333.5" width="2" height="18" fill="#211f1a" class="blink"/>
+      </g>
+    </g>
+
+    <!-- 撥盤：3 欄 gap 10、鍵高 54、圓角 16 -->
+    <g class="fs" font-size="16" font-weight="650" fill="#211f1a" text-anchor="middle">
+      <g class="a11 k1t">
+        <rect x="546" y="370" width="171" height="54" rx="16" fill="#fbf8f1" stroke="#9a8b72"/>
+        <rect x="546" y="370" width="171" height="54" rx="16" fill="#fffdf8" stroke="#a34c30" class="a11 k1o" opacity="0"/>
+        <text x="631.5" y="402.5">1</text>
+      </g>
+      <g class="a11 k2t">
+        <rect x="727" y="370" width="172" height="54" rx="16" fill="#fbf8f1" stroke="#9a8b72"/>
+        <rect x="727" y="370" width="172" height="54" rx="16" fill="#fffdf8" stroke="#a34c30" class="a11 k2o" opacity="0"/>
+        <text x="813" y="402.5">2</text>
+      </g>
+      <g class="a11 k3t">
+        <rect x="908" y="370" width="172" height="54" rx="16" fill="#fbf8f1" stroke="#9a8b72"/>
+        <rect x="908" y="370" width="172" height="54" rx="16" fill="#fffdf8" stroke="#a34c30" class="a11 k3o" opacity="0"/>
+        <text x="994" y="402.5">3</text>
+      </g>
+      <rect x="546" y="432" width="171" height="54" rx="16" fill="#fbf8f1" stroke="#9a8b72"/>
+      <text x="631.5" y="464.5">4</text>
+      <rect x="727" y="432" width="172" height="54" rx="16" fill="#fbf8f1" stroke="#9a8b72"/>
+      <text x="813" y="464.5">5</text>
+      <rect x="908" y="432" width="172" height="54" rx="16" fill="#fbf8f1" stroke="#9a8b72"/>
+      <text x="994" y="464.5">6</text>
+      <rect x="546" y="494" width="171" height="54" rx="16" fill="#fbf8f1" stroke="#9a8b72"/>
+      <text x="631.5" y="526.5">7</text>
+      <rect x="727" y="494" width="172" height="54" rx="16" fill="#fbf8f1" stroke="#9a8b72"/>
+      <text x="813" y="526.5">8</text>
+      <rect x="908" y="494" width="172" height="54" rx="16" fill="#fbf8f1" stroke="#9a8b72"/>
+      <text x="994" y="526.5">9</text>
+      <rect x="546" y="556" width="171" height="54" rx="16" fill="#fbf8f1" stroke="#9a8b72"/>
+      <text x="631.5" y="588.5">*</text>
+      <rect x="727" y="556" width="172" height="54" rx="16" fill="#fbf8f1" stroke="#9a8b72"/>
+      <text x="813" y="588.5">0</text>
+      <rect x="908" y="556" width="172" height="54" rx="16" fill="#fbf8f1" stroke="#9a8b72"/>
+      <text x="994" y="588.5">#</text>
+    </g>
+    <!-- 退格／清除：高 44、虛線 -->
+    <g>
+      <rect x="546" y="618" width="261" height="44" rx="16" fill="none" stroke="#9a8b72" stroke-dasharray="4 3"/>
+      <text x="676.5" y="644.5" text-anchor="middle" class="fs" font-size="13" font-weight="650" fill="#6f675a">退格</text>
+    </g>
+    <g class="a11 kct">
+      <rect x="817" y="618" width="261" height="44" rx="16" fill="none" stroke="#9a8b72" stroke-dasharray="4 3"/>
+      <text x="947.5" y="644.5" text-anchor="middle" class="fs" font-size="13" font-weight="650" fill="#6f675a">清除</text>
+    </g>
+    <g class="a11 kco" opacity="0">
+      <rect x="817" y="618" width="261" height="44" rx="16" fill="none" stroke="#a34c30" stroke-dasharray="4 3"/>
+      <text x="947.5" y="644.5" text-anchor="middle" class="fs" font-size="13" font-weight="650" fill="#a34c30">清除</text>
+    </g>
+  </g>
+
+  <!-- 列 3 右：連線設定（4 欄全可見，隱私註記一行） -->
+  <g filter="url(#cv-fx-soft)">
+    <rect x="1120" y="208" width="398" height="372" rx="24" fill="rgba(255,253,248,0.72)" stroke="rgba(232,220,198,0.62)"/>
+  </g>
+  <g>
+    <text x="1140" y="240" class="fd" font-size="20" font-weight="600" letter-spacing="-0.4" fill="#211f1a">連線設定</text>
+    <path d="M1472 234l6-6 6 6" fill="none" stroke="#6f675a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1140" y="272" class="fs" font-size="11" font-weight="650" fill="#6f675a">SIP URI</text>
+    <rect x="1140" y="278" width="358" height="44" rx="14" fill="#fffdf8" stroke="#9a8b72"/>
+    <text x="1152" y="299.5" class="fm" font-size="12" fill="#211f1a">sip:user@example.invalid</text>
+    <text x="1140" y="336" class="fs" font-size="11" font-weight="650" fill="#6f675a">密碼</text>
+    <rect x="1140" y="342" width="358" height="44" rx="14" fill="#fffdf8" stroke="#9a8b72"/>
+    <g fill="#211f1a">
+      <circle cx="1152" cy="364" r="2"/><circle cx="1160.6" cy="364" r="2"/><circle cx="1169.2" cy="364" r="2"/><circle cx="1177.8" cy="364" r="2"/><circle cx="1186.4" cy="364" r="2"/><circle cx="1195" cy="364" r="2"/><circle cx="1203.6" cy="364" r="2"/><circle cx="1212.2" cy="364" r="2"/><circle cx="1220.8" cy="364" r="2"/><circle cx="1229.4" cy="364" r="2"/><circle cx="1238" cy="364" r="2"/><circle cx="1246.6" cy="364" r="2"/><circle cx="1255.2" cy="364" r="2"/>
+    </g>
+    <text x="1140" y="400" class="fs" font-size="11" font-weight="650" fill="#6f675a">WSS URL</text>
+    <rect x="1140" y="406" width="358" height="44" rx="14" fill="#fffdf8" stroke="#9a8b72"/>
+    <text x="1152" y="427.5" class="fm" font-size="12" fill="#211f1a">wss://sip.example.invalid:8081</text>
+    <text x="1140" y="464" class="fs" font-size="11" font-weight="650" fill="#6f675a">STUN URL（選填）</text>
+    <rect x="1140" y="470" width="358" height="44" rx="14" fill="#fffdf8" stroke="#9a8b72"/>
+    <text x="1152" y="491.5" class="fm" font-size="12" fill="#211f1a">stun:stun.example.invalid:3478</text>
+    <text x="1140" y="544" class="fs" font-size="11" fill="#6f675a">憑證僅存在於此頁面，重新整理即清除。</text>
+  </g>
+
+  <!-- ==================== 左欄：品牌、規格、SIP 節點 ==================== -->
+  <g>
+    <circle cx="73" cy="97" r="17" fill="#211f1a"/>
+    <circle cx="73" cy="97" r="9.5" fill="rgba(244,226,188,0.18)"/>
+    <circle cx="73" cy="97" r="5.5" fill="none" stroke="#f4e2bc" stroke-width="2"/>
+    <text x="118" y="110" class="fd" font-size="40" font-weight="500" letter-spacing="-0.5" fill="#211f1a">sip-web-phone</text>
+    <text x="56" y="152" class="fs" font-size="16" fill="#6f675a">瀏覽器直連 SIP 的純靜態網頁式話機</text>
+    <!-- 三列髮絲線規格 -->
+    <line x1="56" y1="250" x2="460" y2="250" stroke="#211f1a" stroke-opacity="0.1"/>
+    <text x="56" y="277" class="fs" font-size="15" font-weight="650" fill="#211f1a">WSS · SIP over TLS</text>
+    <text x="460" y="276" text-anchor="end" class="fm" font-size="11" fill="#a39a8b">RFC 7118</text>
+    <line x1="56" y1="294" x2="460" y2="294" stroke="#211f1a" stroke-opacity="0.1"/>
+    <text x="56" y="321" class="fs" font-size="15" font-weight="650" fill="#211f1a">WebRTC · 通話音訊</text>
+    <text x="460" y="320" text-anchor="end" class="fm" font-size="11" fill="#a39a8b">getUserMedia</text>
+    <line x1="56" y1="338" x2="460" y2="338" stroke="#211f1a" stroke-opacity="0.1"/>
+    <text x="56" y="365" class="fs" font-size="15" font-weight="650" fill="#211f1a">零後端 · 純靜態</text>
+    <text x="460" y="364" text-anchor="end" class="fm" font-size="11" fill="#a39a8b">no build</text>
+    <line x1="56" y1="382" x2="460" y2="382" stroke="#211f1a" stroke-opacity="0.1"/>
+  </g>
+  <g filter="url(#cv-fx-soft)">
+    <rect x="56" y="440" width="300" height="120" rx="16" fill="#fffdf8" stroke="#e8dcc6"/>
+  </g>
+  <g>
+    <text x="76" y="470" class="fs" font-size="11" font-weight="750" letter-spacing="2.2" fill="#a34c30">SIP SERVER</text>
+    <text x="76" y="496" class="fm" font-size="14" fill="#211f1a">sip.example.invalid</text>
+    <circle cx="79.5" cy="512" r="7.5" fill="rgba(63,107,87,0.14)"/>
+    <circle cx="79.5" cy="512" r="3.5" fill="#3f6b57" class="cv-pulse"/>
+    <text x="90" y="516.5" class="fs" font-size="12.5" font-weight="650" fill="#3f6b57">已連線</text>
+    <text x="76" y="542" class="fm" font-size="12" fill="#6f675a">wss://…:8081</text>
+    <g fill="#fbf8f1" stroke="#9a8b72" stroke-width="1.2">
+      <rect x="296" y="470" width="26" height="16" rx="3"/>
+      <rect x="296" y="490" width="26" height="16" rx="3"/>
+    </g>
+    <circle cx="302" cy="476" r="1.6" fill="#3f6b57"/>
+    <circle cx="302" cy="496" r="1.6" fill="#3f6b57"/>
+    <line x1="308" y1="476" x2="316" y2="476" stroke="#c9bda8" stroke-width="1.2"/>
+    <line x1="308" y1="496" x2="316" y2="496" stroke="#c9bda8" stroke-width="1.2"/>
+  </g>
+
+  <!-- WSS 虛線連線＋2 顆流動封包 -->
+  <g>
+    <line x1="360" y1="500" x2="491" y2="500" stroke="#b85a3a" stroke-opacity="0.5" stroke-width="1.6" stroke-dasharray="6 6" class="cv-flow"/>
+    <text x="426" y="486" text-anchor="middle" class="fm" font-size="11" fill="#6f675a">WSS · 加密信令</text>
+    <circle cx="360" cy="500" r="3" fill="#b85a3a" class="cv-packet1" opacity="0"/>
+    <circle cx="360" cy="500" r="3" fill="#d9a441" class="cv-packet2" opacity="0"/>
+  </g>
+
+  <!-- ==================== 漣漪（赭紅／金棕）==================== -->
+  <g>
+    <g transform="translate(1325,159)"><circle r="24" fill="none" stroke="#b85a3a" stroke-width="2" class="a11 rip r13-64" opacity="0"/></g>
+    <g transform="translate(947.5,640)"><circle r="24" fill="none" stroke="#6f675a" stroke-width="2" class="a11 rip r23-64" opacity="0"/></g>
+    <g transform="translate(631.5,397)"><circle r="24" fill="none" stroke="#b85a3a" stroke-width="2" class="a11 rip r29-09" opacity="0"/></g>
+    <g transform="translate(813,397)"><circle r="24" fill="none" stroke="#b85a3a" stroke-width="2" class="a11 rip r34-55" opacity="0"/></g>
+    <g transform="translate(994,397)"><circle r="24" fill="none" stroke="#b85a3a" stroke-width="2" class="a11 rip r40" opacity="0"/></g>
+    <g transform="translate(1325,159)"><circle r="24" fill="none" stroke="#b85a3a" stroke-width="2" class="a11 rip r50" opacity="0"/></g>
+    <g transform="translate(1457,159)"><circle r="24" fill="none" stroke="#d9a441" stroke-width="2" class="a11 rip r70" opacity="0"/></g>
+  </g>
+
+  <!-- ==================== 游標：箭頭＋白描邊 ==================== -->
+  <g transform="translate(1250,640)">
+    <g class="cursor">
+      <path d="M0 0L0 20L4.9 15.3L8.8 23.1L11.7 21.6L8.1 13.9L15.1 13.9Z" fill="#211f1a" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

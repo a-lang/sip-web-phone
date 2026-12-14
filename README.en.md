@@ -1,6 +1,6 @@
 [繁體中文](README.md) · [English](README.en.md)
 
-![sip-web-phone cover: light tech infographic with a centred title, browser inputs, a gradient waveform and in-call status](assets/cover.png)
+![sip-web-phone animated cover: a browser phone window on warm paper; the cursor dials 1, 2, 3 and the call goes live, with WSS-encrypted signalling to a SIP server](assets/cover.svg)
 
 # sip-web-phone
 
@@ -98,7 +98,9 @@ web_voice/static/
 ├── vendor/jssip.min.js          # vendored JsSIP
 └── images/voice-background.svg  # local background
 assets/
-├── cover.png                    # cover image
+├── cover.svg                    # cover (animated, used by README)
+├── cover.png                    # cover key frame (fallback)
+├── cover-old.png                # previous cover (infographic, kept for reference)
 ├── mode-b-settings.png          # mode B screenshot (Chinese)
 ├── mode-a-incall.png            # mode A screenshot (Chinese)
 ├── mode-b-settings.en.png       # mode B screenshot (English)
