@@ -1,6 +1,6 @@
 [繁體中文](README.md) · [English](README.en.md)
 
-![sip-web-phone 封面：冰白資訊圖風格，置中標題與瀏覽器輸入、漸層波形、通話狀態三段流程](assets/cover.png)
+![sip-web-phone 動畫封面：暖紙背景上的瀏覽器話機視窗，游標在撥盤按下 1、2、3，狀態轉為通話中，左側是 WSS 加密信令連到 SIP 伺服器](assets/cover.svg)
 
 # sip-web-phone
 
@@ -98,7 +98,9 @@ web_voice/static/
 ├── vendor/jssip.min.js          # vendored JsSIP
 └── images/voice-background.svg  # 本地背景
 assets/
-├── cover.png                    # 封面圖
+├── cover.svg                    # 封面（動畫，README 使用）
+├── cover.png                    # 封面關鍵格（備用）
+├── cover-old.png                # 舊版封面（資訊圖，保留參考）
 ├── mode-b-settings.png          # 模式 B 截圖
 ├── mode-a-incall.png            # 模式 A 截圖
 ├── mode-b-settings.en.png       # 模式 B 截圖（英文）
