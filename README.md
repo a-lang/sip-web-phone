@@ -1,6 +1,6 @@
 [繁體中文](README.md) · [English](README.en.md)
 
-![sip-web-phone 封面：深墨底與陶土金波形，瀏覽器直連 SIP 的純靜態網頁式話機](assets/cover.png)
+![sip-web-phone 封面：冰白資訊圖風格，置中標題與瀏覽器輸入、漸層波形、通話狀態三段流程](assets/cover.png)
 
 # sip-web-phone
 

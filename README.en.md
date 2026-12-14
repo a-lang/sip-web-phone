@@ -1,6 +1,6 @@
 [繁體中文](README.md) · [English](README.en.md)
 
-![sip-web-phone cover: terracotta and gold waveform on dark ink — a static browser SIP phone](assets/cover.png)
+![sip-web-phone cover: light tech infographic with a centred title, browser inputs, a gradient waveform and in-call status](assets/cover.png)
 
 # sip-web-phone
 
