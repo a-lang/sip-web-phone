@@ -3,14 +3,28 @@
 //   cp config.js.example config.js
 // config.js 由人工建立、已列入 .gitignore，**不得入版控**（含 SIP 憑證）。
 //
-// 模式由 core.js 的 isModeAConfig 檢查：四個必填欄位皆為非空字串，
-//   且 stunUrl 為空值或字串 → 模式 A（0 input／2 buttons，憑證來自本檔）
-//   缺檔或任一欄位空白 → 模式 B（完整撥盤，使用者在畫面上自備 SIP URI／密碼等）
+// 模式由 core.js 的 isModeAConfig 檢查：sipUri／wssUrl／destination 皆為非空字串，
+//   且憑證為「password」或「ha1＋realm」二擇一，stunUrl 為空值或字串
+//   → 模式 A（0 input／2 buttons，憑證來自本檔）
+//   缺檔、憑證兩者皆空或任一必填欄位空白 → 模式 B（完整撥盤，使用者在畫面上自備 SIP URI／密碼等）
 // 公網部署的 web root 不得放 config.js，因此公網固定為模式 B。
 // 只複製本範本而未填值仍為模式 B。以下皆為假值，請換成自己的 SIP 伺服器。
+//
+// 憑證建議使用 ha1＋realm（不落明文密碼）：
+//   ha1 = MD5("<SIP URI 的 user 部分>:<realm>:<密碼>")
+//   產生：echo -n "user:realm:password" | md5sum   （-n 不可省，否則換行會算進 hash）
+//   realm 是伺服器在 401 挑戰裡報出來的名字，不是自訂值。查法：開 devtools 的
+//   Network→WS→Messages，找 401 訊框的 WWW-Authenticate，抄 realm="..." 內的值
+//   （用模式 B 填明文註冊一次也看得到；伺服器端可用 sngrep）；algorithm 須為 MD5。
+//   realm 須逐字一致、不含前後空白；改動 realm 或換 PBX 都要重算 ha1。
+//   密碼務必夠強：ha1 是無 salt 的 MD5，洩漏後可被離線字典攻擊還原；
+//   但洩漏 ha1 不等於洩漏明文密碼，其他服務的重用風險被隔離。
+//   ha1 與 password 不可同時填寫，頁面會顯示設定衝突。
 window.WEB_PHONE_CONFIG = {
-  sipUri: "",        // 例：sip:user@example.invalid
-  password: "",      // 人工填入，不入版控
+  sipUri: "",        // 例：sip:user@example.invalid；ha1 須用其 user 部分計算
+  password: "",      // 相容選項：明文密碼，與 ha1 二擇一，不建議
+  ha1: "",           // 建議：32 個十六進位字元（MD5），計算方式見上方說明
+  realm: "",         // 搭配 ha1 必填：與 PBX 401 挑戰逐字相同，不得含前後空白
   wssUrl: "wss://sip.example.invalid:8081",
   destination: "",   // 例：sip:echo@example.invalid 或 PBX identity
   stunUrl: ""        // 選填

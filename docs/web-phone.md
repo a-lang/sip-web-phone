@@ -8,7 +8,7 @@ Web SIP Phone 是一支純靜態的瀏覽器語音話機：開啟頁面後，瀏
 
 ## 2. 兩種使用模式
 
-依是否提供完整預埋設定分為兩種模式，由 `app.js` 呼叫 `core.js` 的 `isModeAConfig` 檢查。四個必填欄位（`sipUri`、`password`、`wssUrl`、`destination`）皆為非空字串，且 `stunUrl` 為空值或字串時，使用模式 A；任一條件不成立就使用模式 B。只是複製 `config.js.example` 而未填值，仍會落入模式 B。
+依是否提供完整預埋設定分為兩種模式，由 `app.js` 呼叫 `core.js` 的 `isModeAConfig` 檢查。三個必填欄位（`sipUri`、`wssUrl`、`destination`）皆為非空字串，且憑證為 `password` 或（`ha1`＋`realm`）二擇一，`stunUrl` 為空值或字串時，使用模式 A；任一條件不成立就使用模式 B。只是複製 `config.js.example` 而未填值，仍會落入模式 B。
 
 ### 模式 A：兩鍵通話
 
@@ -59,13 +59,41 @@ cp web_voice/static/config.js.example web_voice/static/config.js
 
 欄位請見 [`config.js.example`](../web_voice/static/config.js.example)，填入後由頁面讀取。
 
-| 欄位          | 必填 | 說明                                                                                |
-| ------------- | ---- | ----------------------------------------------------------------------------------- |
-| `sipUri`      | 是   | SIP 帳號 URI，例如 `sip:user@example.invalid`                                       |
-| `password`    | 是   | SIP 密碼，人工填入，不入版控                                                        |
-| `wssUrl`      | 是   | WSS 位址，例如 `wss://sip.example.invalid:8081`                                     |
-| `destination` | 是   | 目的 URI，例如 `sip:echo@example.invalid`；模式 A 直接使用，不經模式 B 的裸號碼補寫 |
-| `stunUrl`     | 否   | 例如 `stun:stun.example.invalid:3478`；有值時作為 `iceServers`                      |
+| 欄位          | 必填   | 說明                                                                                |
+| ------------- | ------ | ----------------------------------------------------------------------------------- |
+| `sipUri`      | 是     | SIP 帳號 URI，例如 `sip:user@example.invalid`；ha1 須用其 user 部分計算              |
+| `password`    | 二擇一 | 明文 SIP 密碼，相容選項，不建議；與 `ha1` 不可同時填寫                               |
+| `ha1`         | 二擇一 | `MD5(user:realm:password)`，32 個十六進位字元；建議形狀，不落明文密碼               |
+| `realm`       | 搭 ha1 | 與 PBX 401 挑戰逐字相同的 realm，不得含前後空白；只在 ha1 路徑必填                  |
+| `wssUrl`      | 是     | WSS 位址，例如 `wss://sip.example.invalid:8081`                                     |
+| `destination` | 是     | 目的 URI，例如 `sip:echo@example.invalid`；模式 A 直接使用，不經模式 B 的裸號碼補寫 |
+| `stunUrl`     | 否     | 例如 `stun:stun.example.invalid:3478`；有值時作為 `iceServers`                      |
+
+憑證欄位規則：`password` 或（`ha1`＋`realm`）**二擇一**，兩者同時填寫會顯示 `authConflict` 錯誤且不建立 UA。建議使用 ha1＋realm：
+
+```bash
+echo -n "user:realm:password" | md5sum
+```
+
+`user` 取 SIP URI 的 user 部分（除非 PBX 要求不同的 digest username）；`-n` 不可省略，否則換行字元會被算進 hash。
+
+### realm 是什麼、怎麼查
+
+realm 不是自訂欄位，而是 SIP 伺服器在 401 挑戰裡**自己報出來的名字**。話機送出 REGISTER 後，伺服器先回 `401 Unauthorized`，其中一行是：
+
+```
+WWW-Authenticate: Digest realm="iptel.org", nonce="…", algorithm=MD5
+```
+
+`realm="..."` 內的字串就是要填的值——逐字相同、大小寫也要一致。它被揉進 `ha1 = MD5(user:realm:password)`，伺服器端用同一個 realm 驗算，抄錯任何一個字註冊必失敗。查法任選其一：
+
+1. **devtools 看 WS 封包（最通用）**：開 devtools → Network 篩 WS → 重新載入頁面 → 點開 WebSocket 連線的 Messages 頁 → 找 `401 Unauthorized` 訊框，抄下 `realm="..."` 的值。用模式 B 填明文密碼註冊一次也看得到同一個 401——比填錯 ha1 更省事；伺服器端也可用 `sngrep` 看。
+2. **直接看 PBX 設定**：Asterisk 在 `sip.conf`／`pjsip.conf` 的 `realm=`；Kamailio／OpenSIPS 在 auth 模組的 realm 參數。
+3. **常識猜，但必須驗證**：多數 realm 就是網域名（例如 iptel.org 的 realm 是 `iptel.org`），仍要以方法 1 的 401 為準。
+
+順帶確認 401 裡的 `algorithm` 是 MD5——本話機的 ha1 只支援 MD5，RFC 8760 的 SHA-256 挑戰不支援。貼上 realm 時留意前後空白——帶空白的 realm 會被頁面擋下並提示。realm 改動或換 PBX 都要重算 ha1。
+
+ha1 是無 salt 的 MD5，洩漏後可被離線字典攻擊還原，密碼強度是最後防線；但洩漏 ha1 不等於洩漏明文密碼，跨服務重用風險被隔離（見 §7）。
 
 `config.js` 不入版控、不進公網 web root、不進文件與日誌；需要分享或排查時一律用假值重現，不附上真實檔案。模式 B 的帳密只存在記憶體，重新載入即消失；建立 JsSIP 前會關閉除錯輸出，避免設定被印出。
 
@@ -88,6 +116,7 @@ cp web_voice/static/config.js.example web_voice/static/config.js
 - 公網 web root 不得放置 `config.js`：檔案一放在 web root，任何人都能取得其中的 SIP 憑證；因此公網固定為模式 B，由使用者在頁面輸入帳密，憑證只留在記憶體。
 - web root 必須是 `web_voice/static/` 本身。`index.html` 以 `/` 開頭的路徑載入資源，掛在子路徑（例如 `/phone/`）會找不到檔案。
 - 若前面有 CDN，靜態檔更新後要清除快取，否則使用者仍拿到舊版。
+- `python3 -m http.server` 不送 `Cache-Control`，`config.js` 回應會被瀏覽器依啟發式快取存入磁碟；使用 ha1 後殘留物為 hash 而非明文，但若在意磁碟殘留，請改用能對該路徑送 `Cache-Control: no-store` 的伺服器。
 - SIP 信令與通話媒體由瀏覽器以 WSS 直連 SIP 伺服器，不經 CDN；CDN 只服務頁面本身。
 - 本機或內網若要使用預埋設定，請限定在受控網路；本機伺服器加 `--bind 127.0.0.1`，避免同網段讀到 `config.js`。
 
@@ -97,10 +126,12 @@ cp web_voice/static/config.js.example web_voice/static/config.js
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | 公網（web root 無 `config.js`） | 模式 B；頁面沒有預埋憑證，使用者輸入的帳密只留在記憶體；`config.js` 路徑回 404                                       |
 | 本機有完整 `config.js`          | 模式 A；憑證留在頁面記憶體與 JsSIP 內；本機伺服器若未限制監聽，同網段可讀到 `config.js`，因此請加 `--bind 127.0.0.1` |
-| 本機有 `config.js` 但欄位不全   | 模式 B；與複製範本未填值相同                                                                                         |
+| 本機有 `config.js` 但欄位不全   | 模式 B；與複製範本未填值相同。但若填了 `ha1` 而 realm 缺漏、ha1 非 32 hex 或與 `password` 並存，會以模式 A 顯示對應錯誤（`missingHa1Realm`／`invalidHa1`／`authConflict`），不靜默落回模式 B |
 | LAN `http://`                   | 非 secure context；主按鈕停用，不建立 UA、不請求麥克風                                                                |
 
-本機／內網的風險取捨：能讀到 `config.js` 的人就能取得其中憑證；可用低權限測試帳號、不接 PSTN、定期輪替降低風險。公網頁面沒有預埋憑證，取得頁面的人只能取得頁面本身。
+本機／內網的風險取捨：能讀到 `config.js` 的人就能取得其中憑證（明文或 ha1）；可用低權限測試帳號、不接 PSTN、定期輪替降低風險。公網頁面沒有預埋憑證，取得頁面的人只能取得頁面本身。
+
+憑證形狀的風險差異：`password` 洩漏即明文密碼洩漏，可能重用於其他服務；`ha1` 洩漏對該 username＋realm 等同完整 digest 憑證（RFC 7616 §5.1.2：HA1 檔案須視同明文密碼保護），但拿不到明文密碼本身，跨服務重用被隔離，且 realm 被 digest 進 HA1，對其他 realm 無直接用處。ha1 是無 salt 的 MD5，可被離線字典攻擊還原——**密碼強度是 ha1 路徑的最後防線**；realm 必須與 PBX 401 挑戰逐字一致，改動即須重算；僅支援 MD5 挑戰（RFC 8760 的 SHA-256 挑戰不支援）。
 
 ## 8. 常見錯誤與處理
 
@@ -112,6 +143,9 @@ cp web_voice/static/config.js.example web_voice/static/config.js
 | `invalidSipUri`         | SIP URI 不是 `sip:`／`sips:` 開頭，或缺帳號／主機                      | 修正 SIP URI                           |
 | `invalidWssUrl`         | WSS 不是 `wss://` 開頭或缺少網址                                       | 修正 WSS URL                           |
 | `invalidDestination`    | 目的地不是完整 SIP URI，也不是 0–9（可含開頭 `+`）號碼，或補寫後仍無效 | 改輸入 URI 或合法號碼；`*`／`#` 不接受 |
+| `authConflict`          | 模式 A：`config.js` 同時填了 `password` 與 `ha1`                      | 二擇一，修正 config.js 後重新載入     |
+| `invalidHa1`            | 模式 A：`ha1` 不是 32 個十六進位字元                                  | 重新計算，修正 config.js 後重新載入   |
+| `missingHa1Realm`       | 模式 A：`ha1` 有填但 realm 缺漏或含前後空白                           | 補上與 401 挑戰逐字一致的 realm，重新載入 |
 | `authFailed`            | REGISTER 回 401／403／407 或認證失敗                                   | 確認 SIP URI 與密碼                    |
 | `registerNetworkFailed` | 連不上 SIP 伺服器                                                      | 檢查網路與 WSS URL                     |
 | `destinationFailed`     | 目的地拒絕或無法接通                                                   | 確認目的 URI                           |

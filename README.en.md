@@ -6,7 +6,7 @@
 
 `sip-web-phone` is a static browser SIP phone: the browser connects directly to a SIP server over WSS to register and place calls to a SIP URI or number, with call audio carried over WebRTC/getUserMedia. The frontend uses vendored JsSIP 3.13.9 (no CDN); there is no backend and no build step. `web_voice/static/` is the complete artifact — point the web root at that directory and any static file server can serve it.
 
-The page has two modes. Mode A reads four required fields (SIP URI, password, WSS URL, destination) from a local `config.js`, leaving only the primary and mute buttons to operate (answer and reject buttons appear during incoming calls); mode B ships with no preloaded values, so users enter their SIP URI, password, WSS URL and destination on the page, with credentials held only in memory, plus a Register button that connects and waits without dialing. Both modes share the same call state, timer and mute control, and the same incoming-call handling: the UA stays registered after the page loads (mode A) or the user presses Register/Call (mode B), survives hangup, and can receive, answer, and reject incoming calls while idle.
+The page has two modes. Mode A reads the required fields (SIP URI, WSS URL, destination) plus credentials (`password`, or the recommended `ha1` + `realm` — either one, not both) from a local `config.js`, leaving only the primary and mute buttons to operate (answer and reject buttons appear during incoming calls); mode B ships with no preloaded values, so users enter their SIP URI, password, WSS URL and destination on the page, with credentials held only in memory, plus a Register button that connects and waits without dialing. Both modes share the same call state, timer and mute control, and the same incoming-call handling: the UA stays registered after the page loads (mode A) or the user presses Register/Call (mode B), survives hangup, and can receive, answer, and reject incoming calls while idle.
 
 Placing calls requires your own SIP account and WSS server, and opening the page over HTTPS or localhost; plain `http://` LAN addresses are non-secure contexts and allow viewing only. This project contains only frontend static files — no server-side component and no SIP account.
 
@@ -32,7 +32,7 @@ Mode B requires your own SIP account and WSS server; without them the page is vi
 
 ## Two Modes
 
-The mode is decided when `app.js` reads `window.WEB_PHONE_CONFIG` and calls `core.js`'s `isModeAConfig`: mode A (two-button) is used when `sipUri`, `password`, `wssUrl`, and `destination` are all non-empty strings and `stunUrl` is null or a string. If any condition fails — including a missing `config.js`, a missing field, or a blank value — mode B (full dial pad) is used. The Screen column below shows DOM element counts as `count + element type`, for accessibility (a11y) and acceptance reference.
+The mode is decided when `app.js` reads `window.WEB_PHONE_CONFIG` and calls `core.js`'s `isModeAConfig`: mode A (two-button) is used when `sipUri`, `wssUrl`, and `destination` are all non-empty strings, credentials are either `password` or (`ha1` + `realm`) — either one, not both — and `stunUrl` is null or a string. If any condition fails — including a missing `config.js`, a missing field, or a blank value — mode B (full dial pad) is used. One exception: when `ha1` is set but `realm` is missing, `ha1` is not 32 hex characters, or `ha1` coexists with `password`, the page stays in mode A and shows the matching error without building a UA. The Screen column below shows DOM element counts as `count + element type`, for accessibility (a11y) and acceptance reference.
 
 | Scenario | Mode | Screen |
 |---|---|---|
@@ -54,12 +54,14 @@ The mode A screenshot is produced from temporary, uncommitted fake values and in
 
 ## Configuration and Credential Boundary
 
-Copy the sample and fill it in manually: `cp web_voice/static/config.js.example web_voice/static/config.js`. Copying without completing all four fields still results in mode B. This applies only to localhost and trusted internal networks; opening over `http://` on a LAN IP is still a non-secure context, so the page is view-only and cannot place calls (see `docs/web-phone.md` §5). A public web root must not contain `config.js`, so public users enter credentials on the page.
+Copy the sample and fill it in manually: `cp web_voice/static/config.js.example web_voice/static/config.js`. Copying without filling it in still results in mode B. This applies only to localhost and trusted internal networks; opening over `http://` on a LAN IP is still a non-secure context, so the page is view-only and cannot place calls (see `docs/web-phone.md` §5). A public web root must not contain `config.js`, so public users enter credentials on the page.
 
 | Field | Required | Description |
 |---|---|---|
-| `sipUri` | Yes | SIP account URI, e.g. `sip:user@example.invalid` |
-| `password` | Yes | SIP password, entered manually, never committed |
+| `sipUri` | Yes | SIP account URI, e.g. `sip:user@example.invalid`; the ha1 is computed with its user part |
+| `password` | Either one | Plaintext SIP password, the compatibility option, not recommended; must not coexist with `ha1` |
+| `ha1` | Either one | `MD5(user:realm:password)`, 32 hex characters; the recommended shape — see `docs/web-phone.md` §4 for how to compute it |
+| `realm` | With ha1 | Matches the PBX 401 challenge character for character, no leading/trailing spaces; required only on the ha1 path |
 | `wssUrl` | Yes | WSS URL, e.g. `wss://sip.example.invalid:8081` |
 | `destination` | Yes | Destination URI, e.g. `sip:echo@example.invalid` |
 | `stunUrl` | No | Used as `iceServers` when present |

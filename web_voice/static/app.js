@@ -27,6 +27,7 @@
     LANGUAGES,
     t,
     isModeAConfig,
+    validateModeACredentials,
     isValidSipUri,
     sipAccountHost,
     resolveDestination,
@@ -674,9 +675,16 @@
       session = created;
     };
 
-    // 連線設定指紋：sipUri／password／wssUrl／stunUrl 任一變更就重建 UA。
+    // 連線設定指紋：sipUri／password／ha1／realm／wssUrl／stunUrl 任一變更就重建 UA。
     const connectionKey = (config) =>
-      [config.sipUri, config.password, config.wssUrl, config.stunUrl].join("\u0000");
+      [
+        config.sipUri,
+        config.password,
+        config.ha1,
+        config.realm,
+        config.wssUrl,
+        config.stunUrl,
+      ].join("\u0000");
 
     // 來電：忙線直接以 486 回絕；待命則進 incoming，由接聽／拒絕按鈕處置。
     // incoming session 的 progress／accepted／confirmed originator 是 local，事件方向
@@ -745,13 +753,20 @@
       setBusy(true);
       setPhase("registering");
       try {
-        ua = new JsSIP.UA({
+        const uaOptions = {
           uri: config.sipUri,
-          password: config.password,
           sockets: [new JsSIP.WebSocketInterface(config.wssUrl)],
           register: true,
           mediaConstraints: MEDIA,
-        });
+        };
+        const ha1 = typeof config.ha1 === "string" ? config.ha1.trim() : "";
+        if (ha1) {
+          uaOptions.ha1 = ha1;
+          uaOptions.realm = config.realm;
+        } else {
+          uaOptions.password = config.password;
+        }
+        ua = new JsSIP.UA(uaOptions);
       } catch (_) {
         fail("registerNetworkFailed");
         return;
@@ -995,6 +1010,14 @@
       errors.refresh();
     });
 
+    // 憑證驗證先於 insecureContext 檢查執行；單一錯誤節點後寫覆蓋前寫，
+    // 讓瀏覽器擋下的 insecureContext 在並存時優先顯示。
+    const credentials = validateModeACredentials(config);
+    if (!credentials.ok) {
+      primaryEl.disabled = true;
+      errors.show(credentials.key, primaryEl, { focus: false });
+    }
+
     // 與模式 B 一致：建立時即擋下非安全來源，避免使用者點擊後才失敗。
     if (!hasMediaCapture()) {
       primaryEl.disabled = true;
@@ -1010,7 +1033,7 @@
       errors,
       audioEl,
       getConfig: () => config,
-      autoConnect: config,
+      autoConnect: credentials.ok ? config : null,
     });
   };
 
@@ -1384,7 +1407,9 @@
     buildModeA(
       Object.freeze({
         sipUri: String(rawConfig.sipUri),
-        password: String(rawConfig.password),
+        password: rawConfig.password == null ? "" : String(rawConfig.password),
+        ha1: rawConfig.ha1 == null ? "" : String(rawConfig.ha1),
+        realm: rawConfig.realm == null ? "" : String(rawConfig.realm),
         wssUrl: String(rawConfig.wssUrl),
         destination: String(rawConfig.destination),
         stunUrl: rawConfig.stunUrl == null ? "" : String(rawConfig.stunUrl),

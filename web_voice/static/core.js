@@ -13,6 +13,9 @@
     "invalidSipUri",
     "invalidWssUrl",
     "invalidDestination",
+    "authConflict",
+    "invalidHa1",
+    "missingHa1Realm",
   ]);
   const AUTH_STATUS = new Set([401, 403, 407]);
   const AUTH_CAUSES = new Set(["Authentication Error", "Rejected"]);
@@ -115,6 +118,12 @@
           "WSS URL 格式無效：需為 wss:// 開頭的完整網址。請修正 WSS URL 後再試一次。",
         invalidDestination:
           "目的 URI 無效：請輸入完整 SIP URI（例如 sip:user@example.org），或 0–9 組成的號碼（可有開頭 +，例如 710、+886912345678）。不可含空白或其他符號。請修正後再試一次。",
+        authConflict:
+          "憑證設定衝突：password 與 ha1 不可同時填寫，請擇一使用（ha1 需搭配 realm）。請修正 config.js 後重新載入頁面。",
+        invalidHa1:
+          "HA1 格式無效：需為 32 個十六進位字元（MD5 輸出）。請重新計算後修正 config.js，再重新載入頁面。",
+        missingHa1Realm:
+          "realm 缺漏或含前後空白：使用 ha1 時須填寫與伺服器 401 挑戰逐字一致的 realm，且不得含前後空白。請修正 config.js 後重新載入頁面。",
         authFailed:
           "註冊認證失敗：伺服器拒絕了帳號或密碼。請確認 SIP URI 與密碼後再試一次。",
         registerNetworkFailed:
@@ -207,6 +216,12 @@
           "Invalid WSS URL: it must be a full URL starting with wss://. Fix the WSS URL and try again.",
         invalidDestination:
           "Invalid destination URI: enter a full SIP URI (for example sip:user@example.org), or a number made of 0-9 (an optional leading + is allowed, for example 710 or +886912345678). Spaces and other symbols are not allowed. Fix it and try again.",
+        authConflict:
+          "Credential conflict: password and ha1 cannot both be set; provide either one (ha1 also requires realm). Fix config.js and reload the page.",
+        invalidHa1:
+          "Invalid HA1: it must be 32 hexadecimal characters (an MD5 output). Recalculate it, fix config.js, and reload the page.",
+        missingHa1Realm:
+          "Realm missing or has leading/trailing spaces: when ha1 is used, realm must match the server's 401 challenge exactly and must not have leading or trailing spaces. Fix config.js and reload the page.",
         authFailed:
           "Registration authentication failed: the server rejected the account or password. Check the SIP URI and password and try again.",
         registerNetworkFailed:
@@ -236,10 +251,45 @@
 
   const isModeAConfig = (value) => {
     if (!value || typeof value !== "object") return false;
-    if (!REQUIRED_KEYS.every((key) => typeof value[key] === "string" && value[key].trim() !== "")) {
+    const baseKeys = ["sipUri", "wssUrl", "destination"];
+    if (!baseKeys.every((key) => typeof value[key] === "string" && value[key].trim() !== "")) {
       return false;
     }
+    const hasPassword = typeof value.password === "string" && value.password.trim() !== "";
+    const hasHa1 = typeof value.ha1 === "string" && value.ha1.trim() !== "";
+    if (!hasPassword && !hasHa1) return false;
     return value.stunUrl == null || typeof value.stunUrl === "string";
+  };
+
+  const HA1_PATTERN = /^[0-9a-f]{32}$/i;
+
+  // 模式 A 憑證形狀：明文 password 或（ha1 + realm）二擇一；ha1 是機器產生的 hex，
+  // 驗證用 trim 後的值；realm 必須與伺服器 401 challenge 逐字一致，不做 trim，
+  // 因此前後空白直接擋下，但保留內部空白（如 "My Company VoIP"）。
+  const validateModeACredentials = (raw) => {
+    const read = (key) => {
+      const value = raw ? raw[key] : undefined;
+      return typeof value === "string" ? value : "";
+    };
+    const password = read("password");
+    const ha1 = read("ha1").trim();
+    const realm = read("realm");
+    const hasPassword = password.trim() !== "";
+    const hasHa1 = ha1 !== "";
+    if (hasPassword && hasHa1) {
+      return { ok: false, key: "authConflict", field: "ha1" };
+    }
+    if (hasHa1) {
+      if (!HA1_PATTERN.test(ha1)) {
+        return { ok: false, key: "invalidHa1", field: "ha1" };
+      }
+      if (realm.trim() === "" || realm !== realm.trim()) {
+        return { ok: false, key: "missingHa1Realm", field: "realm" };
+      }
+      return { ok: true };
+    }
+    if (hasPassword) return { ok: true };
+    return { ok: false, key: "required", field: "password" };
   };
 
   // SIP URI 只做形狀檢查：scheme、非空 user、非空 host，且不含空白。
@@ -369,6 +419,7 @@
     LANGUAGES,
     t,
     isModeAConfig,
+    validateModeACredentials,
     isValidSipUri,
     sipAccountHost,
     resolveDestination,
