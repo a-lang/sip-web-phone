@@ -6,7 +6,7 @@
 
 `sip-web-phone` 是純靜態的瀏覽器 SIP 話機：瀏覽器直接以 WSS 連到 SIP 伺服器完成註冊並撥打 SIP URI 或號碼，通話音訊走 WebRTC／getUserMedia。前端使用 vendored JsSIP 3.13.9（不依賴 CDN），沒有後端、沒有 build 步驟；`web_voice/static/` 就是完整產物，web root 必須指向該目錄，交給任何靜態檔伺服器即可提供服務。
 
-頁面依有無預埋憑證分為兩種用法。模式 A 從本機 `config.js` 讀入四個必填欄位（SIP URI、密碼、WSS URL、目的地），進頁面後只需操作主按鈕與靜音（來電時另顯示接聽與拒絕）；模式 B 不帶預埋值，使用者在頁面上輸入 SIP URI、密碼、WSS 與目的地，憑證只存在記憶體，另有「註冊」鍵可只連線待命、不撥號。兩種模式共用狀態、計時與靜音控制，也共用來電處理：UA 在頁面載入（模式 A）或按下註冊／開始撥打（模式 B）後常駐註冊，掛斷不拆，待命時即可接收並接聽／拒絕來電。
+頁面依有無預埋憑證分為兩種用法。模式 A 從本機 `config.js` 讀入必填欄位（SIP URI、WSS URL、目的地）與憑證（`password`，或建議的 `ha1`＋`realm`，二擇一），進頁面後只需操作主按鈕與靜音（來電時另顯示接聽與拒絕）；模式 B 不帶預埋值，使用者在頁面上輸入 SIP URI、密碼、WSS 與目的地，憑證只存在記憶體，另有「註冊」鍵可只連線待命、不撥號。兩種模式共用狀態、計時與靜音控制，也共用來電處理：UA 在頁面載入（模式 A）或按下註冊／開始撥打（模式 B）後常駐註冊，掛斷不拆，待命時即可接收並接聽／拒絕來電。
 
 實際通話需要自備 SIP 帳號與 WSS 伺服器，並以 HTTPS 或 localhost 開啟頁面；`http://` 的 LAN IP 不是 secure context，只能檢視不能通話。本專案只提供前端靜態檔，不含伺服器端元件或 SIP 帳號。
 
@@ -32,7 +32,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 ## 兩種 UI 模式
 
-模式由 `app.js` 讀取 `window.WEB_PHONE_CONFIG`、呼叫 `core.js` 的 `isModeAConfig` 判定：`sipUri`、`password`、`wssUrl`、`destination` 四欄皆為非空字串，且 `stunUrl` 為空值或字串時，使用模式 A（兩鍵）；只要其中任一條件不成立（含 `config.js` 不存在、缺欄或留空），就使用模式 B（完整撥盤）。下表「畫面」欄以 `數量 + 元素種類` 標出該模式的 DOM 元素計數，供無障礙（a11y）與驗收對照。
+模式由 `app.js` 讀取 `window.WEB_PHONE_CONFIG`、呼叫 `core.js` 的 `isModeAConfig` 判定：`sipUri`、`wssUrl`、`destination` 三欄皆為非空字串，且憑證為 `password` 或（`ha1`＋`realm`）二擇一，`stunUrl` 為空值或字串時，使用模式 A（兩鍵）；只要其中任一條件不成立（含 `config.js` 不存在、缺欄或留空），就使用模式 B（完整撥盤）。例外：填了 `ha1` 而 realm 缺漏、ha1 非 32 hex 或與 `password` 並存時，仍以模式 A 顯示對應錯誤、不建立 UA。下表「畫面」欄以 `數量 + 元素種類` 標出該模式的 DOM 元素計數，供無障礙（a11y）與驗收對照。
 
 | 情境             | 模式        | 畫面                                                                                   |
 | ---------------- | ----------- | -------------------------------------------------------------------------------------- |
@@ -54,15 +54,17 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 ## 設定與憑證邊界
 
-複製範本後手動填入：`cp web_voice/static/config.js.example web_voice/static/config.js`。只複製而未填滿四欄仍為模式 B。此方式僅適用本機（localhost）與可信內網；若用 `http://` LAN IP 開啟，瀏覽器仍視為非 secure context，只能檢視、不能通話（見 `docs/web-phone.md` §5）。公網 web root 不得放置 `config.js`，公網由使用者在頁面輸入憑證。
+複製範本後手動填入：`cp web_voice/static/config.js.example web_voice/static/config.js`。只複製而未填妥仍為模式 B。此方式僅適用本機（localhost）與可信內網；若用 `http://` LAN IP 開啟，瀏覽器仍視為非 secure context，只能檢視、不能通話（見 `docs/web-phone.md` §5）。公網 web root 不得放置 `config.js`，公網由使用者在頁面輸入憑證。
 
-| 欄位          | 必填 | 說明                                            |
-| ------------- | ---- | ----------------------------------------------- |
-| `sipUri`      | 是   | SIP 帳號 URI，例如 `sip:user@example.invalid`   |
-| `password`    | 是   | SIP 密碼，人工填入，不入版控                    |
-| `wssUrl`      | 是   | WSS 位址，例如 `wss://sip.example.invalid:8081` |
-| `destination` | 是   | 目的 URI，例如 `sip:echo@example.invalid`       |
-| `stunUrl`     | 否   | 有值時作為 `iceServers`                         |
+| 欄位          | 必填   | 說明                                                                       |
+| ------------- | ------ | -------------------------------------------------------------------------- |
+| `sipUri`      | 是     | SIP 帳號 URI，例如 `sip:user@example.invalid`；ha1 須用其 user 部分計算    |
+| `password`    | 二擇一 | 明文 SIP 密碼，相容選項，不建議；與 `ha1` 不可同時填寫                      |
+| `ha1`         | 二擇一 | `MD5(user:realm:password)`，32 hex；建議形狀，計算方式見 `docs/web-phone.md` §4 |
+| `realm`       | 搭 ha1 | 與 PBX 401 挑戰逐字相同，不得含前後空白；只在 ha1 路徑必填                  |
+| `wssUrl`      | 是     | WSS 位址，例如 `wss://sip.example.invalid:8081`                            |
+| `destination` | 是     | 目的 URI，例如 `sip:echo@example.invalid`                                  |
+| `stunUrl`     | 否     | 有值時作為 `iceServers`                                                    |
 
 `config.js` 不入版控、不進公網 web root、不進文件與日誌。模式 B 的帳密只存在記憶體，重新載入即消失；不進 localStorage、URL、console 或日誌。建立 JsSIP 物件前呼叫 `JsSIP.debug.disable()`，避免 debug 列印設定。
 

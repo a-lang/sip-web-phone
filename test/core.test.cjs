@@ -61,6 +61,120 @@ test("isModeAConfig: 傳入 null → false", () => {
   assert.equal(C.isModeAConfig(null), false);
 });
 
+test("isModeAConfig: ha1 + realm 路徑（無 password）→ true", () => {
+  const value = baseConfig();
+  delete value.password;
+  value.ha1 = "0123456789abcdef0123456789abcdef";
+  value.realm = "example.org";
+  assert.equal(C.isModeAConfig(value), true);
+});
+
+test("isModeAConfig: password 與 ha1 皆空 → false（模式 B）", () => {
+  const value = baseConfig();
+  value.password = "";
+  assert.equal(C.isModeAConfig(value), false);
+});
+
+test("isModeAConfig: ha1 有但缺 realm → true（模式 A，由 validateModeACredentials 報 missingHa1Realm）", () => {
+  const value = baseConfig();
+  value.password = "";
+  value.ha1 = "0123456789abcdef0123456789abcdef";
+  assert.equal(C.isModeAConfig(value), true);
+});
+
+test("isModeAConfig: ha1 有但缺 sipUri → false（模式 B）", () => {
+  const value = baseConfig();
+  delete value.password;
+  delete value.sipUri;
+  value.ha1 = "0123456789abcdef0123456789abcdef";
+  value.realm = "example.org";
+  assert.equal(C.isModeAConfig(value), false);
+});
+
+test("validateModeACredentials: password 與 ha1 同時非空 → authConflict/ha1", () => {
+  assert.deepEqual(
+    C.validateModeACredentials({
+      password: "pw",
+      ha1: "0123456789abcdef0123456789abcdef",
+      realm: "example.org",
+    }),
+    { ok: false, key: "authConflict", field: "ha1" }
+  );
+});
+
+test("validateModeACredentials: ha1 非 32 個 hex → invalidHa1/ha1", () => {
+  ["abc", "0123456789abcdef0123456789abcde", "0123456789abcdef0123456789abcdeg", "z".repeat(32)].forEach(
+    (bad) => {
+      assert.deepEqual(
+        C.validateModeACredentials({ password: "", ha1: bad, realm: "example.org" }),
+        { ok: false, key: "invalidHa1", field: "ha1" },
+        bad
+      );
+    }
+  );
+});
+
+test("validateModeACredentials: ha1 路徑缺 realm → missingHa1Realm/realm", () => {
+  assert.deepEqual(
+    C.validateModeACredentials({
+      password: "",
+      ha1: "0123456789abcdef0123456789abcdef",
+      realm: "",
+    }),
+    { ok: false, key: "missingHa1Realm", field: "realm" }
+  );
+});
+
+test("validateModeACredentials: realm 前後空白 → missingHa1Realm/realm", () => {
+  [" example.org", "example.org ", " example.org "].forEach((bad) => {
+    assert.deepEqual(
+      C.validateModeACredentials({
+        password: "",
+        ha1: "0123456789abcdef0123456789abcdef",
+        realm: bad,
+      }),
+      { ok: false, key: "missingHa1Realm", field: "realm" },
+      JSON.stringify(bad)
+    );
+  });
+});
+
+test("validateModeACredentials: realm 含內部空白 → ok", () => {
+  assert.deepEqual(
+    C.validateModeACredentials({
+      password: "",
+      ha1: "0123456789abcdef0123456789abcdef",
+      realm: "My Company VoIP",
+    }),
+    { ok: true }
+  );
+});
+
+test("validateModeACredentials: 明文 password 路徑 → ok", () => {
+  assert.deepEqual(C.validateModeACredentials({ password: "pw", ha1: "", realm: "" }), {
+    ok: true,
+  });
+});
+
+test("validateModeACredentials: 大寫 hex 與前後空白 ha1 → ok", () => {
+  assert.deepEqual(
+    C.validateModeACredentials({
+      password: "",
+      ha1: "  0123456789ABCDEF0123456789ABCDEF  ",
+      realm: "example.org",
+    }),
+    { ok: true }
+  );
+});
+
+test("validateModeACredentials: password 與 ha1 皆空 → required/password", () => {
+  assert.deepEqual(C.validateModeACredentials({ password: "", ha1: "", realm: "" }), {
+    ok: false,
+    key: "required",
+    field: "password",
+  });
+});
+
 test("isValidSipUri: 合法 SIP／SIPS URI", () => {
   assert.equal(C.isValidSipUri("sip:1000@example.org"), true);
   assert.equal(C.isValidSipUri("sips:1000@example.org:5061"), true);
@@ -273,6 +387,9 @@ test("formatElapsed: 分:秒 與 時:分:秒", () => {
 
 test("常數：FIELD_ERRORS 與 PAD_LETTERS", () => {
   assert.equal(C.FIELD_ERRORS.has("invalidDestination"), true);
+  assert.equal(C.FIELD_ERRORS.has("authConflict"), true);
+  assert.equal(C.FIELD_ERRORS.has("invalidHa1"), true);
+  assert.equal(C.FIELD_ERRORS.has("missingHa1Realm"), true);
   assert.equal(C.FIELD_ERRORS.has("authFailed"), false);
   assert.equal(C.PAD_LETTERS.length, 12);
   assert.equal(C.PAD_LETTERS[1], "ABC");
